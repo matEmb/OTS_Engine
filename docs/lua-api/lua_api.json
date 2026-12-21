@@ -7889,6 +7889,14 @@
         "source": "src/lua/functions/creatures/player/player_functions.cpp"
       },
       {
+        "name": "trySupport",
+        "params": [
+          "target: Player"
+        ],
+        "return": "boolean|nil",
+        "source": "src/lua/functions/creatures/player/player_functions.cpp"
+      },
+      {
         "name": "unlockAllCharmRunes",
         "params": [],
         "return": "boolean|nil",

@@ -62,7 +62,9 @@ function spell.onCastSpell(creature, var, isHotkey)
 	creature:addManaSpent((mana - baseMana))
 
 	for _, targetPlayer in ipairs(affectedList) do
-		targetPlayer:addCondition(condition)
+		if creature:trySupport(targetPlayer) then
+			targetPlayer:addCondition(condition)
+		end
 	end
 
 	return true

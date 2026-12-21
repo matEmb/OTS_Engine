@@ -66,6 +66,7 @@ class PlayerFunctions {
 
 	static int luaPlayerGetKills(lua_State* L);
 	static int luaPlayerSetKills(lua_State* L);
+	static int luaPlayerTrySupport(lua_State* L);
 
 	static int luaPlayerGetFreeCapacity(lua_State* L);
 

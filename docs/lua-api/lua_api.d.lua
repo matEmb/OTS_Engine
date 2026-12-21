@@ -4178,6 +4178,10 @@ function Player:takeScreenshot(screenshotType, skillId, skillLevel, achievementN
 ---@return boolean|nil
 function Player:taskHuntingThirdSlot(arg2) end
 
+---@param target Player
+---@return boolean|nil
+function Player:trySupport(target) end
+
 ---@return boolean|nil
 function Player:unlockAllCharmRunes() end
 

@@ -17,6 +17,7 @@
 #include "creatures/players/grouping/party.hpp"
 #include "creatures/players/player.hpp"
 #include "creatures/players/components/pvp/expert_pvp.hpp"
+#include "creatures/players/components/pvp/pvp_service.hpp"
 #include "creatures/players/imbuements/imbuements.hpp"
 #include "game/game.hpp"
 #include "game/scheduling/dispatcher.hpp"
@@ -33,102 +34,38 @@
 #include "creatures/players/components/wheel/wheel_definitions.hpp"
 
 namespace {
-	std::shared_ptr<Player> getExpertPvpActorPlayer(const std::shared_ptr<Creature> &actor) {
-		if (!actor) {
-			return nullptr;
-		}
-
-		if (const auto &player = actor->getPlayer()) {
-			return player;
-		}
-
-		const auto &master = actor->getMaster();
-		return master ? master->getPlayer() : nullptr;
+	/// Healing, mana, buffs and cures given by a player. They draw the giver into the target's fight.
+	[[nodiscard]] bool isSupport(const std::shared_ptr<Creature> &caster, const CombatParams &params) {
+		return caster && caster->getPlayer() && !params.aggressive
+			&& (params.combatType != COMBAT_NONE || !params.conditionList.empty() || params.dispelType != CONDITION_NONE);
 	}
 
-	ExpertPvpActionKind getExpertPvpTargetActionKind(const CombatParams &params) {
-		switch (params.origin) {
-			case ORIGIN_MELEE:
-			case ORIGIN_RANGED:
-			case ORIGIN_FIST:
-			case ORIGIN_WEAPON_PROFICIENCY:
-				return ExpertPvpActionKind::DirectAttack;
-			default:
-				return ExpertPvpActionKind::RuneTarget;
+	/// Judges and records a targeted combat. Returns false when it must not reach the target.
+	[[nodiscard]] bool acceptTarget(const std::shared_ptr<Creature> &caster, const std::shared_ptr<Creature> &target, const CombatParams &params) {
+		if (params.aggressive) {
+			return caster != target
+				&& Combat::canDoCombat(caster, target, true) == RETURNVALUE_NOERROR
+				&& g_game().pvp().tryHarm(caster, target, PvpSource::Direct);
 		}
-	}
-
-	ReturnValue getExpertPvpTargetReturnValue(const ExpertPvpDecision &decision, const std::shared_ptr<Creature> &target) {
-		if (!decision.handled || decision.allowed) {
-			return RETURNVALUE_NOERROR;
-		}
-
-		return target && target->getPlayer() ? RETURNVALUE_YOUMAYNOTATTACKTHISPLAYER : RETURNVALUE_YOUMAYNOTATTACKTHISCREATURE;
-	}
-
-	ReturnValue getExpertPvpCombatReturnValue(ExpertPvpActionKind actionKind, const std::shared_ptr<Creature> &actor, const std::shared_ptr<Creature> &target) {
-		if (!target || !ExpertPvp::isEnabled() || !Combat::isPlayerCombat(target)) {
-			return RETURNVALUE_NOERROR;
-		}
-
-		const auto actorPlayer = getExpertPvpActorPlayer(actor);
-		if (!actorPlayer) {
-			return RETURNVALUE_NOERROR;
-		}
-
-		const auto relation = ExpertPvp::classifyRelation(actorPlayer, target);
-		const auto decision = ExpertPvp::evaluateCombatAction(actionKind, relation.facts);
-		return getExpertPvpTargetReturnValue(decision, target);
-	}
-
-	void applyExpertPvpCombatSideEffects(ExpertPvpActionKind actionKind, const std::shared_ptr<Creature> &actor, const std::shared_ptr<Creature> &target) {
-		if (!target || !ExpertPvp::isEnabled() || !Combat::isPlayerCombat(target)) {
-			return;
-		}
-
-		const auto actorPlayer = getExpertPvpActorPlayer(actor);
-		if (!actorPlayer) {
-			return;
-		}
-
-		const auto relation = ExpertPvp::classifyRelation(actorPlayer, target);
-		const auto decision = ExpertPvp::evaluateCombatAction(actionKind, relation.facts);
-		ExpertPvp::applyCombatSideEffects(decision, relation.facts);
-	}
-
-	bool canDoCombatWithExpertPvp(const std::shared_ptr<Creature> &caster, const std::shared_ptr<Creature> &target, bool aggressive, ExpertPvpActionKind actionKind) {
-		if (Combat::canDoCombat(caster, target, aggressive) != RETURNVALUE_NOERROR) {
+		if (isSupport(caster, params) && !g_game().pvp().trySupport(caster, target)) {
+			caster->getPlayer()->sendCancelMessage(PvpService::supportRefusedMessage);
 			return false;
 		}
-
-		return getExpertPvpCombatReturnValue(actionKind, caster, target) == RETURNVALUE_NOERROR;
-	}
-
-	bool applyExpertPvpFieldDamage(const std::shared_ptr<MagicField> &field, const std::shared_ptr<Condition> &condition, const std::shared_ptr<Creature> &creature) {
-		if (!field || !condition || !creature || !Combat::isPlayerCombat(creature) || !ExpertPvp::isEnabled()) {
-			return false;
-		}
-
-		const auto fieldContext = ExpertPvp::getFieldContext(field);
-		const auto relation = ExpertPvp::classifyFieldRelation(fieldContext, creature);
-		const auto decision = ExpertPvp::evaluateFieldDamage(fieldContext, relation.facts);
-		if (!decision.handled) {
-			return false;
-		}
-
-		if (!decision.applyDamage) {
-			return true;
-		}
-
-		const auto combatDecision = ExpertPvp::evaluateCombatAction(fieldContext.ownerMode, ExpertPvpActionKind::FieldDamage, relation.facts);
-		ExpertPvp::applyCombatSideEffects(combatDecision, relation.facts);
-
-		if (decision.setConditionOwner) {
-			condition->setParam(CONDITION_PARAM_OWNER, decision.conditionOwnerGuid);
-		}
-
-		creature->addCondition(condition);
 		return true;
+	}
+
+	/// Reduces each harmful component on its own, so healing and unequal components stay correct.
+	void scalePvpDamage(const std::shared_ptr<Creature> &caster, const std::shared_ptr<Creature> &target, CombatDamage &damage) {
+		const auto percent = g_game().pvp().damagePercent(caster, damage.pvpOwnerGuid, target);
+		const auto scale = [percent](int32_t value) {
+			return static_cast<int32_t>(static_cast<int64_t>(value) * percent / 100);
+		};
+		if (damage.primary.type != COMBAT_HEALING) {
+			damage.primary.value = scale(damage.primary.value);
+		}
+		if (damage.secondary.type != COMBAT_HEALING) {
+			damage.secondary.value = scale(damage.secondary.value);
+		}
 	}
 }
 
@@ -359,15 +296,8 @@ ReturnValue Combat::canTargetCreature(const std::shared_ptr<Player> &player, con
 		}
 	}
 
-	const auto expertPvpRet = getExpertPvpCombatReturnValue(ExpertPvpActionKind::DirectAttack, player, target);
-	if (expertPvpRet != RETURNVALUE_NOERROR) {
-		return expertPvpRet;
-	}
-
-	if (target->getPlayer()) {
-		if (!ExpertPvp::isEnabled() && player->hasSecureMode() && !Combat::isInPvpZone(player, target) && player->getSkullClient(target->getPlayer()) == SKULL_NONE) {
-			return RETURNVALUE_TURNSECUREMODETOATTACKUNMARKEDPLAYERS;
-		}
+	if (const auto pvpRet = g_game().pvp().canHarm(player, target, PvpSource::Direct); pvpRet != RETURNVALUE_NOERROR) {
+		return pvpRet;
 	}
 
 	return canDoCombat(player, target, true);
@@ -436,10 +366,6 @@ bool Combat::isProtected(const std::shared_ptr<Player> &attacker, const std::sha
 	}
 
 	if ((!attacker->getVocation()->canCombat() || !target->getVocation()->canCombat()) && (attacker->getVocationId() == VOCATION_NONE || target->getVocationId() == VOCATION_NONE)) {
-		return true;
-	}
-
-	if (attacker->getSkull() == SKULL_BLACK && attacker->getSkullClient(target) == SKULL_NONE) {
 		return true;
 	}
 
@@ -551,13 +477,13 @@ ReturnValue Combat::canDoCombat(const std::shared_ptr<Creature> &attacker, const
 		if (g_game().getWorldType() == WORLD_TYPE_NO_PVP) {
 			if (attackerPlayer || masterAttackerPlayer) {
 				if (targetPlayer) {
-					if (!isInPvpZone(attacker, target)) {
+					if (!isInPvpZone(attacker, target) && !g_game().pvp().isAtWar(attackerPlayer ? attackerPlayer : masterAttackerPlayer, targetPlayer)) {
 						return RETURNVALUE_YOUMAYNOTATTACKTHISPLAYER;
 					}
 				}
 
 				if (target && target->isSummon() && targetMasterPlayer) {
-					if (!isInPvpZone(attacker, target)) {
+					if (!isInPvpZone(attacker, target) && !g_game().pvp().isAtWar(attackerPlayer ? attackerPlayer : masterAttackerPlayer, targetMasterPlayer)) {
 						return RETURNVALUE_YOUMAYNOTATTACKTHISCREATURE;
 					}
 				}
@@ -830,14 +756,7 @@ void Combat::CombatHealthFunc(const std::shared_ptr<Creature> &caster, const std
 		g_events().eventPlayerOnCombat(attackerPlayer, target, item, damage);
 		g_callbacks().executeCallback(EventCallback_t::playerOnCombat, attackerPlayer, target, item, std::ref(damage));
 
-		if (targetPlayer && targetPlayer->getSkull() != SKULL_BLACK) {
-			if (damage.primary.type != COMBAT_HEALING) {
-				damage.primary.value /= 2;
-			}
-			if (damage.secondary.type != COMBAT_HEALING) {
-				damage.secondary.value /= 2;
-			}
-		}
+		scalePvpDamage(caster, target, damage);
 
 		if (damage.primary.type == COMBAT_HEALING) {
 			damage.primary.value *= attackerPlayer->getBuff(BUFF_HEALINGDEALT) / 100.;
@@ -873,6 +792,8 @@ void Combat::CombatHealthFunc(const std::shared_ptr<Creature> &caster, const std
 
 		damage.damageMultiplier += attackerPlayer->wheel().getMajorStatConditional("Divine Empowerment", WheelMajor_t::DAMAGE);
 		g_logger().trace("Wheel Divine Empowerment damage multiplier {}", damage.damageMultiplier);
+	} else {
+		scalePvpDamage(caster, target, damage); // summons of players
 	}
 
 	if (g_game().combatBlockHit(damage, caster, target, params.blockedByShield, params.blockedByArmor, params.itemId != 0)) {
@@ -990,9 +911,7 @@ void Combat::CombatManaFunc(const std::shared_ptr<Creature> &caster, const std::
 	assert(data);
 	CombatDamage damage = *data;
 	if (damage.primary.value < 0) {
-		if (caster && target && caster->getPlayer() && target->getSkull() != SKULL_BLACK && target->getPlayer()) {
-			damage.primary.value /= 2;
-		}
+		scalePvpDamage(caster, target, damage);
 	}
 	if (g_game().combatChangeMana(caster, target, damage)) {
 		CombatConditionFunc(caster, target, params, nullptr);
@@ -1218,15 +1137,18 @@ void Combat::combatTileEffects(const CreatureVector &spectators, const std::shar
 						itemId = ITEM_WILDGROWTH_SAFE;
 					}
 				} else {
-					const bool expertPvpWall = ExpertPvp::isEnabled() && (itemId == ITEM_MAGICWALL || itemId == ITEM_WILDGROWTH);
-					attachExpertFieldContext = ExpertPvp::isEnabled() && ExpertPvp::isExpertFieldItem(itemId);
+					const bool blockingWall = itemId == ITEM_MAGICWALL || itemId == ITEM_WILDGROWTH;
+					const bool damagingField = !blockingWall && ExpertPvp::isExpertFieldItem(itemId);
+					const bool expertPvpWall = blockingWall && ExpertPvp::isEnabled();
+					attachExpertFieldContext = damagingField || expertPvpWall;
 					if (expertPvpWall) {
 						itemId = itemId == ITEM_MAGICWALL ? ITEM_MAGICWALL_SAFE : ITEM_WILDGROWTH_SAFE;
 					}
 
-					const bool pvpDamagingField = itemId == ITEM_FIREFIELD_PVP_FULL || itemId == ITEM_POISONFIELD_PVP || itemId == ITEM_ENERGYFIELD_PVP;
-					const bool legacyBlockingWall = !expertPvpWall && (itemId == ITEM_MAGICWALL || itemId == ITEM_WILDGROWTH);
-					if (pvpDamagingField || legacyBlockingWall) {
+					if (damagingField) {
+						g_game().pvp().castField(caster);
+					}
+					if (damagingField || (blockingWall && !expertPvpWall)) {
 						casterPlayer->addInFightTicks();
 					}
 				}
@@ -1519,6 +1441,32 @@ void Combat::CombatFunc(const std::shared_ptr<Creature> &caster, const Position 
 	uint32_t maxY = 0;
 	std::vector<std::shared_ptr<Creature>> affectedTargets;
 
+	// Every victim is judged before any hit is recorded, so one victim cannot change the verdict on the next.
+	auto &pvp = g_game().pvp();
+	const bool support = isSupport(caster, params);
+	std::unordered_map<uint32_t, PvpHarm> approved;
+	const auto judge = [&](const std::shared_ptr<Creature> &creature) {
+		if (!params.aggressive) {
+			return !support || pvp.canSupport(caster, creature);
+		}
+		if (caster == creature || canDoCombat(caster, creature, true) != RETURNVALUE_NOERROR) {
+			return false;
+		}
+		auto harm = pvp.judgeHarm(caster, creature, PvpSource::Area);
+		return harm.applies() && approved.insert_or_assign(creature->getID(), harm).second;
+	};
+	const auto record = [&](const std::shared_ptr<Creature> &creature) {
+		if (!params.aggressive) {
+			return !support || pvp.trySupport(caster, creature);
+		}
+		const auto it = approved.find(creature->getID());
+		if (it == approved.end() || canDoCombat(caster, creature, true) != RETURNVALUE_NOERROR) {
+			return false;
+		}
+		pvp.commit(it->second);
+		return true;
+	};
+
 	// Calculate the max viewable range and affected creatures
 	for (const auto &tile : tileList) {
 		// If the caster is a player and the world is no pvp, we need to check if there are more than one player in the tile and skip the combat
@@ -1559,7 +1507,7 @@ void Combat::CombatFunc(const std::shared_ptr<Creature> &caster, const Position 
 					}
 				}
 
-				if (!params.aggressive || (caster != creature && canDoCombatWithExpertPvp(caster, creature, params.aggressive, ExpertPvpActionKind::AreaSpell))) {
+				if (judge(creature)) {
 					affectedTargets.push_back(creature);
 				}
 			}
@@ -1607,10 +1555,7 @@ void Combat::CombatFunc(const std::shared_ptr<Creature> &caster, const Position 
 					}
 				}
 
-				if (!params.aggressive || (caster != creature && canDoCombatWithExpertPvp(caster, creature, params.aggressive, ExpertPvpActionKind::AreaSpell))) {
-					if (params.aggressive) {
-						applyExpertPvpCombatSideEffects(ExpertPvpActionKind::AreaSpell, caster, creature);
-					}
+				if (record(creature)) {
 					// Wheel of destiny update beam mastery damage
 					if (casterPlayer) {
 						casterPlayer->wheel().updateBeamMasteryDamage(tmpDamage, beamAffectedTotal, beamAffectedCurrent);
@@ -1638,6 +1583,7 @@ void Combat::CombatFunc(const std::shared_ptr<Creature> &caster, const Position 
 		}
 		combatTileEffects(spectators.data(), caster, tile, params);
 	}
+	pvp.flush();
 
 	postCombatEffects(caster, origin, toPos, params);
 }
@@ -1647,7 +1593,7 @@ void Combat::doCombatHealth(const std::shared_ptr<Creature> &caster, const std::
 }
 
 void Combat::doCombatHealth(const std::shared_ptr<Creature> &caster, const std::shared_ptr<Creature> &target, const Position &origin, CombatDamage &damage, const CombatParams &params) {
-	bool canCombat = !params.aggressive || (caster != target && canDoCombatWithExpertPvp(caster, target, params.aggressive, getExpertPvpTargetActionKind(params)));
+	const bool canCombat = acceptTarget(caster, target, params);
 	if ((caster && target)
 	    && (caster == target || canCombat)
 	    && (params.impactEffect != CONST_ME_NONE)) {
@@ -1689,10 +1635,6 @@ void Combat::doCombatHealth(const std::shared_ptr<Creature> &caster, const std::
 	applyExtensions(caster, affectedTargets, damage, params);
 
 	if (canCombat) {
-		if (params.aggressive && caster != target) {
-			applyExpertPvpCombatSideEffects(getExpertPvpTargetActionKind(params), caster, target);
-		}
-
 		if (target && caster && params.distanceEffect != CONST_ANI_NONE) {
 			addDistanceEffect(caster, origin, target->getPosition(), params.distanceEffect);
 		}
@@ -1720,7 +1662,7 @@ void Combat::doCombatMana(const std::shared_ptr<Creature> &caster, const std::sh
 }
 
 void Combat::doCombatMana(const std::shared_ptr<Creature> &caster, const std::shared_ptr<Creature> &target, const Position &origin, CombatDamage &damage, const CombatParams &params) {
-	bool canCombat = !params.aggressive || (caster != target && canDoCombatWithExpertPvp(caster, target, params.aggressive, getExpertPvpTargetActionKind(params)));
+	const bool canCombat = acceptTarget(caster, target, params);
 	if ((caster && target)
 	    && (caster == target || canCombat)
 	    && (params.impactEffect != CONST_ME_NONE)) {
@@ -1732,10 +1674,6 @@ void Combat::doCombatMana(const std::shared_ptr<Creature> &caster, const std::sh
 	applyExtensions(caster, affectedTargets, damage, params);
 
 	if (canCombat) {
-		if (params.aggressive && caster != target) {
-			applyExpertPvpCombatSideEffects(getExpertPvpTargetActionKind(params), caster, target);
-		}
-
 		if (caster && target && params.distanceEffect != CONST_ANI_NONE) {
 			addDistanceEffect(caster, origin, target->getPosition(), params.distanceEffect);
 		}
@@ -1764,16 +1702,12 @@ void Combat::doCombatCondition(const std::shared_ptr<Creature> &caster, const Po
 }
 
 void Combat::doCombatCondition(const std::shared_ptr<Creature> &caster, const std::shared_ptr<Creature> &target, const CombatParams &params) {
-	bool canCombat = !params.aggressive || (caster != target && canDoCombatWithExpertPvp(caster, target, params.aggressive, getExpertPvpTargetActionKind(params)));
+	const bool canCombat = acceptTarget(caster, target, params);
 	if ((caster == target || canCombat) && params.impactEffect != CONST_ME_NONE) {
 		Combat::sendCombatEffect(caster, target->getPosition(), params.impactEffect);
 	}
 
 	if (canCombat) {
-		if (params.aggressive && caster != target) {
-			applyExpertPvpCombatSideEffects(getExpertPvpTargetActionKind(params), caster, target);
-		}
-
 		if (caster && target && params.distanceEffect != CONST_ANI_NONE) {
 			addDistanceEffect(caster, caster->getPosition(), target->getPosition(), params.distanceEffect);
 		}
@@ -1797,7 +1731,7 @@ void Combat::doCombatDispel(const std::shared_ptr<Creature> &caster, const Posit
 }
 
 void Combat::doCombatDispel(const std::shared_ptr<Creature> &caster, const std::shared_ptr<Creature> &target, const CombatParams &params) {
-	bool canCombat = !params.aggressive || (caster != target && canDoCombatWithExpertPvp(caster, target, params.aggressive, getExpertPvpTargetActionKind(params)));
+	const bool canCombat = acceptTarget(caster, target, params);
 	if ((caster && target)
 	    && (caster == target || canCombat)
 	    && (params.impactEffect != CONST_ME_NONE)) {
@@ -1805,10 +1739,6 @@ void Combat::doCombatDispel(const std::shared_ptr<Creature> &caster, const std::
 	}
 
 	if (canCombat) {
-		if (params.aggressive && caster != target) {
-			applyExpertPvpCombatSideEffects(getExpertPvpTargetActionKind(params), caster, target);
-		}
-
 		CombatDispelFunc(caster, target, params, nullptr);
 		if (params.targetCallback) {
 			params.targetCallback->onTargetCombat(caster, target);
@@ -1831,11 +1761,7 @@ void Combat::doCombatDispel(const std::shared_ptr<Creature> &caster, const std::
 }
 
 void Combat::doCombatDefault(const std::shared_ptr<Creature> &caster, const std::shared_ptr<Creature> &target, const Position &origin, const CombatParams &params) {
-	if (!params.aggressive || (caster != target && canDoCombatWithExpertPvp(caster, target, params.aggressive, getExpertPvpTargetActionKind(params)))) {
-		if (params.aggressive && caster != target) {
-			applyExpertPvpCombatSideEffects(getExpertPvpTargetActionKind(params), caster, target);
-		}
-
+	if (acceptTarget(caster, target, params)) {
 		auto spectators = Spectators().find<Player>(target->getPosition(), true);
 
 		CombatNullFunc(caster, target, params, nullptr);
@@ -1948,7 +1874,11 @@ std::vector<std::pair<Position, std::vector<uint32_t>>> Combat::pickChainTargets
 }
 
 bool Combat::isValidChainTarget(const std::shared_ptr<Creature> &caster, const std::shared_ptr<Creature> &currentTarget, const std::shared_ptr<Creature> &potentialTarget, const CombatParams &params, bool aggressive) {
-	bool canCombat = canDoCombat(caster, potentialTarget, aggressive) == RETURNVALUE_NOERROR;
+	const auto &pvp = g_game().pvp();
+	// Only the creature the caster attacks was chosen; the chain picked all the others.
+	const auto source = caster->getAttackedCreature() == potentialTarget ? PvpSource::Direct : PvpSource::Chain;
+	const bool canCombat = canDoCombat(caster, potentialTarget, aggressive) == RETURNVALUE_NOERROR
+		&& (aggressive ? pvp.canHarm(caster, potentialTarget, source) == RETURNVALUE_NOERROR : !isSupport(caster, params) || pvp.canSupport(caster, potentialTarget));
 	bool pick = params.chainPickerCallback ? params.chainPickerCallback->onChainCombat(caster, potentialTarget) : true;
 	bool hasSight = g_game().isSightClear(currentTarget->getPosition(), potentialTarget->getPosition(), true);
 	return canCombat && pick && hasSight;
@@ -2589,8 +2519,8 @@ void AreaCombat::setupExtArea(const std::list<uint32_t> &list, uint32_t rows) {
 
 void MagicField::onStepInField(const std::shared_ptr<Creature> &creature) {
 	// remove magic walls/wild growth
-	const auto expertFieldContext = ExpertPvp::isEnabled() ? ExpertPvp::getFieldContext(static_self_cast<Item>()) : ExpertFieldContext {};
-	const bool expertPvpOwnedField = expertFieldContext.ownerGuid != 0 && expertFieldContext.ownerWasPlayerOrSummon;
+	const auto fieldContext = ExpertPvp::getFieldContext(static_self_cast<Item>());
+	const bool expertPvpOwnedField = ExpertPvp::isEnabled() && fieldContext.ownerGuid != 0 && fieldContext.ownerWasPlayerOrSummon;
 	const bool removableNoPvpMagicWall = !isBlocking() && g_game().getWorldType() == WORLD_TYPE_NO_PVP && id == ITEM_MAGICWALL_SAFE;
 	const bool removableSafeField = removableNoPvpMagicWall || id == ITEM_WILDGROWTH_SAFE;
 	if (!expertPvpOwnedField && removableSafeField) {
@@ -2604,7 +2534,13 @@ void MagicField::onStepInField(const std::shared_ptr<Creature> &creature) {
 	const ItemType &it = items[getID()];
 	if (it.conditionDamage) {
 		const auto &conditionCopy = it.conditionDamage->clone();
-		if (applyExpertPvpFieldDamage(getMagicField(), conditionCopy, creature)) {
+		const auto hit = g_game().pvp().stepInField(fieldContext, creature);
+		if (hit == PvpFieldHit::Ignored) {
+			return;
+		}
+		if (hit == PvpFieldHit::Damaged) {
+			conditionCopy->setParam(CONDITION_PARAM_OWNER, static_cast<int32_t>(fieldContext.ownerGuid));
+			creature->addCondition(conditionCopy);
 			return;
 		}
 

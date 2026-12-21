@@ -1,5 +1,8 @@
 # Expert PvP Porting Plan
 
+> This is a historical document. [PvP rules](pvp-rules.md) describes the current
+> behavior, components, and defaults.
+
 This document describes how to port an Expert PvP system into current Canary
 without copying an older implementation verbatim. The goal is to define the
 behavioral contracts first, then implement the feature in small, testable steps.

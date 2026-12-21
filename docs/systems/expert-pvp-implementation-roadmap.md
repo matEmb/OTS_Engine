@@ -1,5 +1,8 @@
 # Expert PvP Implementation Roadmap
 
+> This is a historical document. [PvP rules](pvp-rules.md) describes the current
+> behavior, components, and defaults.
+
 This roadmap turns the contracts from the
 [Expert PvP porting plan](expert-pvp-porting-plan.md) into small implementation
 steps. The goal is to keep each commit reviewable, atomic, and safe while

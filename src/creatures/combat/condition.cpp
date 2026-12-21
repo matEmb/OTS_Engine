@@ -20,6 +20,7 @@
 #include "map/map.hpp"
 #include "map/spectators.hpp"
 #include "creatures/creature.hpp"
+#include "creatures/players/components/pvp/pvp_service.hpp"
 #include "creatures/players/player.hpp"
 #include "server/network/protocol/protocolgame.hpp"
 #include "utils/object_pool.hpp"
@@ -2008,8 +2009,16 @@ bool ConditionDamage::doDamage(const std::shared_ptr<Creature> &creature, int32_
 	damage.primary.value = healthChange;
 	damage.primary.type = Combat::ConditionToDamageType(conditionType);
 
-	if (field && creature->getPlayer() && attackerPlayer) {
-		damage.primary.value = static_cast<int32_t>(std::round(damage.primary.value / 2.));
+	// The owner is a player GUID for fields and a creature ID for everything else. Either one still
+	// names the player after they have logged out.
+	if (owner != 0 && owner < Player::getFirstID()) {
+		damage.pvpOwnerGuid = owner;
+	} else if (owner >= Player::getFirstID() && owner <= Player::getLastID()) {
+		damage.pvpOwnerGuid = owner - Player::getFirstID();
+	}
+	if (damage.primary.type != COMBAT_HEALING) {
+		const auto percent = g_game().pvp().damagePercent(attacker, damage.pvpOwnerGuid, creature);
+		damage.primary.value = static_cast<int32_t>(std::round(damage.primary.value * percent / 100.));
 	}
 
 	if (!creature->isAttackable() || Combat::canDoCombat(attacker, creature, damage.primary.type != COMBAT_HEALING) != RETURNVALUE_NOERROR) {

@@ -1,0 +1,667 @@
+# Generated from SPEC.md test tables. 69 scenarios. Edit SPEC.md first, then regenerate or update both.
+spec: SPEC.md
+version: '1.0'
+baseline:
+  world_type: OPEN
+  players:
+  - A
+  - B
+  - C
+  - D
+  - E
+  - F
+  all_unmarked: true
+  level_equal: true
+  in_protection_zone: false
+  login_protection_over: true
+  expert_mode: WHITE_HAND
+  secure_mode: true
+  party: each player alone
+  guild: each player different
+  supportRule: SAME_SIDE
+  note: Each scenario starts from baseline unless depends_on names a scenario whose end state it continues. Fields
+    in given override baseline.
+timing:
+  LOGOUT_BLOCK_MS: 60000
+  KILLER_BLOCK_MS: 900000
+  LOGIN_PROTECTION_MS: 10000
+  REVENGE_MS: 604800000
+  note: Tests must use an injectable clock; never sleep in real time.
+groups:
+- group: 1
+  name: Red fist block and helping (base case)
+  scenarios:
+  - id: T-01
+    given: A in red fist
+    when: B walks into A
+    then:
+    - B's step refused.
+    - Edge A -> B, unjustified.
+    - 'A: white skull, PZ block 60 s.'
+    - 'A and B: logout block 60 s.'
+    - A and B see yellow frames on self and each other.
+    - C, D, E, F see brown frames on A and B
+    rules:
+    - R-60
+    - R-31
+    - R-12
+    - R-11
+    rule_notes:
+    - frames
+  - id: T-02
+    depends_on: T-01
+    given: After T-01; C not in aggression
+    when: C casts heal on A
+    then:
+    - Refused "not part of this fight".
+    - A's HP unchanged.
+    - C gets no logout block, no frame
+    rules:
+    - R-70
+  - id: T-03
+    depends_on: T-01
+    given: After T-01; D in red fist attacked B (edge D -> B, D white-skulled)
+    when: D heals A
+    then:
+    - Allowed.
+    - A healed.
+    - D's logout block refreshed.
+    - No new edge
+    rules:
+    - R-70
+    - R-71
+  - id: T-04
+    depends_on: T-01
+    given: After T-01; E and F fight each other (edge E -> F)
+    when: E heals A
+    then:
+    - Refused under SAME_SIDE.
+    - Allowed under ANY_AGGRESSION and RETAIL
+    rules:
+    - R-70
+    rule_notes:
+    - R-70 config
+  - id: T-05
+    depends_on: T-01
+    given: After T-01; C in white hand
+    when: C joins A's aggression
+    then:
+    - 'Refused: B is unmarked and not aggressive to C.'
+    - Nothing recorded
+    rules:
+    - R-72
+  - id: T-06
+    depends_on: T-05
+    given: After T-05; C turns secure mode off and stays in white hand
+    when: C joins A's aggression, then heals A
+    then:
+    - 'Join succeeds: edge C -> B (viaJoin), C white skull, PZ block.'
+    - Heal succeeds
+    rules:
+    - R-72
+    - R-56
+    - R-70
+  - id: T-07
+    depends_on: T-01
+    given: After T-01
+    when: B hits A back
+    then:
+    - Edge B -> A.
+    - B gets yellow skull visible only to A.
+    - B stays unmarked to C, D, E, F.
+    - B gets logout block, no PZ block
+    rules:
+    - R-32
+    - R-13
+  - id: T-08
+    depends_on: T-07
+    given: After T-07; E in white hand
+    when: E targets B
+    then:
+    - 'Refused: B unmarked to E and not aggressive to E or E''s party'
+    rules:
+    - R-38
+    rule_notes:
+    - mode table
+  - id: T-09
+    depends_on: T-07
+    given: After T-07
+    when: A hits B again
+    then:
+    - Allowed, justified (B attacked A).
+    - A's white skull refreshed, no new unjustified points
+    rules:
+    - R-30
+  - id: T-10
+    depends_on: T-09
+    given: After T-09
+    when: Nobody acts for 60 s
+    then:
+    - All edges die.
+    - Frames gone.
+    - B's yellow skull gone.
+    - A's white skull and both blocks end.
+    - A can enter a PZ
+    rules:
+    - R-02
+    - R-20
+    - R-31
+- group: 2
+  name: Mode eligibility
+  scenarios:
+  - id: T-11
+    given: A in dove, secure on
+    when: A attacks unmarked B directly
+    then:
+    - Refused with the secure-mode message
+    rules:
+    - R-50
+    - R-56
+  - id: T-12
+    given: F white-skulled (attacked C); A secure on, in dove, then yellow hand
+    when: A attacks F directly in each mode
+    then:
+    - 'Dove: refused.'
+    - 'Yellow hand: allowed, justified, A gets PZ block, no skull'
+    rules:
+    - R-50
+    - R-53
+    - R-13
+  - id: T-13
+    given: B attacks A (B white skull)
+    when: A in dove hits B back
+    then:
+    - Allowed, justified.
+    - A logout block, no PZ block, no skull
+    rules:
+    - R-50
+    - R-13
+  - id: T-14
+    given: A and C in one party; B attacks C; A secure on
+    when: A hits B in white hand, then in dove
+    then:
+    - 'White hand: allowed, justified, no PZ block.'
+    - 'Dove: refused'
+    rules:
+    - R-52
+  - id: T-15
+    given: F red-skulled; A in yellow hand, secure on
+    when: A hits F
+    then:
+    - Allowed, justified, A PZ block
+    rules:
+    - R-53
+  - id: T-16
+    given: A in yellow hand; area covers B (unmarked), F (white skull), C (A's party); A in aggression with none
+      of them
+    when: A casts area rune
+    then:
+    - Nobody damaged.
+    - Nothing recorded
+    rules:
+    - R-17
+    - R-55
+  - id: T-17
+    given: Same as T-16, A in red fist
+    when: A casts area rune
+    then:
+    - B and F damaged, C skipped.
+    - Aggression opened with B and F.
+    - A gets white skull and PZ block because of B
+    rules:
+    - R-17
+    - R-54
+  - id: T-18
+    given: A in yellow hand, secure on
+    when: A selects red fist, then yellow hand
+    then:
+    - 'Red fist: secure off, toggle disabled, closed-hand icon.'
+    - 'Back in yellow hand: secure stays off, toggle enabled'
+    rules:
+    - R-51
+  - id: T-19
+    given: E black-skulled, in yellow hand
+    when: E selects red fist; E attacks unmarked B
+    then:
+    - Both refused.
+    - B gets no yellow skull
+    rules:
+    - R-45
+    - R-54
+  - id: T-20
+    given: A in red fist
+    when: A turns black (sixth kill in 24 h)
+    then:
+    - Server forces yellow hand, secure on
+    rules:
+    - R-54
+- group: 3
+  name: Blocking
+  scenarios:
+  - id: T-21
+    given: A in dove
+    when: B walks into A
+    then:
+    - B passes through.
+    - Nothing recorded
+    rules:
+    - R-62
+  - id: T-22
+    given: A, C in one party; B attacked C; A in white hand
+    when: B walks into A
+    then:
+    - Step refused.
+    - Edge A -> B, justified.
+    - No PZ block for A
+    rules:
+    - R-60
+    - R-13
+  - id: T-23
+    given: F white-skulled; A in yellow hand
+    when: F walks into A
+    then:
+    - Step refused.
+    - Edge A -> F, justified.
+    - A PZ block
+    rules:
+    - R-60
+    - R-12
+  - id: T-24
+    given: A in red fist; C is A's party member
+    when: C walks into A
+    then:
+    - C passes through
+    rules:
+    - R-60
+  - id: T-25
+    given: A in red fist
+    when: B holds walk key into A for 5 s
+    then:
+    - One tryHarm per step attempt; edge and A's white skull stay alive while B keeps trying
+    rules:
+    - R-61
+  - id: T-26
+    given: E black-skulled, in yellow hand
+    when: Unmarked B walks into E
+    then:
+    - B passes through
+    rules:
+    - R-45
+    - R-60
+- group: 4
+  name: Fields and summons
+  scenarios:
+  - id: T-27
+    given: A in red fist casts fire field, then switches to dove; A and B not in aggression
+    when: B steps on field
+    then:
+    - B damaged (field keeps red fist).
+    - 'Aggression opened, unjustified: A white skull, PZ block'
+    rules:
+    - R-17
+    - R-65
+  - id: T-28
+    given: A and B already fighting (edge B -> A); A in dove casts fire field
+    when: B steps on field
+    then:
+    - B damaged.
+    - Edge A -> B added, justified
+    rules:
+    - R-17
+    - R-66
+  - id: T-29
+    given: A (secure off) hits unmarked B directly, then casts a field; A disconnects while logout-blocked
+    when: B dies on the field within 60 s of A's last hit
+    then:
+    - Unjustified kill charged to A.
+    - B sees orange on A
+    rules:
+    - R-66
+    - R-85
+  - id: T-30
+    given: A casts a field rune, no one in range
+    when:
+    then:
+    - A PZ block 60 s
+    rules:
+    - R-14
+  - id: T-31
+    given: A in white hand, secure off, summons a creature; A and B not in aggression
+    when: Summon stands next to B
+    then:
+    - Summon ignores B.
+    - After A hits B directly, the summon attacks B and its hits refresh A -> B
+    rules:
+    - R-17
+    - R-68
+  - id: T-32
+    given: A has a summon; B secure off
+    when: B attacks A's summon directly
+    then:
+    - Edge B -> A.
+    - B white skull
+    rules:
+    - R-69
+- group: 5
+  name: Yellow, orange, red and black skulls
+  scenarios:
+  - id: T-33
+    given: A in red fist
+    when: A kills unmarked B
+    then:
+    - 'A: one unjustified share, white skull and logout/PZ block 15 min.'
+    - B sees orange on A for 7 days
+    rules:
+    - R-15
+    - R-31
+    - R-85
+  - id: T-34
+    depends_on: T-33
+    given: After T-33, A's white skull has ended
+    when: B, in yellow hand, attacks A
+    then:
+    - Allowed.
+    - 'B: yellow skull visible to A, PZ block, no white skull'
+    rules:
+    - R-37
+  - id: T-35
+    depends_on: T-34
+    given: After T-34
+    when: A hits B back
+    then:
+    - Justified.
+    - No skull change for A
+    rules:
+    - R-30
+  - id: T-36
+    depends_on: T-34
+    given: After T-34
+    when: B kills A
+    then:
+    - Justified.
+    - A's orange (to B) removed.
+    - B gets no share
+    rules:
+    - R-33
+    - R-37
+  - id: T-37
+    given: A killed B twice (two orange records)
+    when: B kills A once
+    then:
+    - 'Orange stays: one record left'
+    rules:
+    - R-33
+  - id: T-38
+    given: One orange record
+    when: 7 days pass
+    then:
+    - Orange gone
+    rules:
+    - R-33
+  - id: T-39
+    given: A has 2 unjustified kills in 24 h
+    when: A kills a third unmarked player
+    then:
+    - Red skull, 30 days
+    rules:
+    - R-84
+  - id: T-40
+    given: A red, 5 kills in 24 h
+    when: A kills a sixth
+    then:
+    - Black skull, 45 days
+    rules:
+    - R-84
+  - id: T-41
+    given: A red, all blessings
+    when: A dies
+    then:
+    - All items dropped.
+    - Normal respawn HP
+    rules:
+    - R-47
+    - R-86
+  - id: T-42
+    given: E black
+    when: E dies
+    then:
+    - All items dropped.
+    - Temple, 40 HP, 0 mana
+    rules:
+    - R-47
+  - id: T-43
+    given: E black, F in yellow hand
+    when: F hits E for a 100 PvE-equivalent hit
+    then:
+    - E takes 100 (not 50)
+    rules:
+    - R-46
+    - R-80
+  - id: T-44
+    given: A red; red timer ends while A also has an active white skull
+    when:
+    then:
+    - Skull shows white
+    rules:
+    - R-40
+- group: 6
+  name: Kill shares, assists, friendly fire, war
+  scenarios:
+  - id: T-45
+    given: A and D in red fist attack unmarked B; A deals 70%, D 30%
+    when: B dies
+    then:
+    - A share 0.7, D 0.3.
+    - B sees orange on both
+    rules:
+    - R-83
+    - R-85
+  - id: T-46
+    given: Seven red-fist attackers kill unmarked B
+    when: B dies
+    then:
+    - Total shares across all seven = 5; top five by damage hold most of it
+    rules:
+    - R-83
+  - id: T-47
+    given: D on A's side heals A; A kills unmarked B within 5 min
+    when: B dies
+    then:
+    - D gets an assist share at 0.5 weight
+    rules:
+    - R-73
+    - R-83
+  - id: T-48
+    given: F heals B (the victim) during T-45
+    when: B dies
+    then:
+    - F gets no share
+    rules:
+    - R-73
+  - id: T-49
+    given: A, C in one party, both fighting B; A in red fist
+    when: A's area rune hits C and B
+    then:
+    - C damaged.
+    - No edge, skull or PZ block from C
+    rules:
+    - R-75
+  - id: T-50
+    given: A's guild at war with F's guild; A in white hand, then dove
+    when: A attacks F; F dies
+    then:
+    - 'White hand: justified, no skull, no share on kill.'
+    - 'Dove: refused'
+    rules:
+    - R-77
+- group: 7
+  name: Timers and state
+  scenarios:
+  - id: T-51
+    given: A logged in 5 s ago
+    when: A attacks B; separately B attacks A
+    then:
+    - A's attack refused.
+    - A can hit B back at once after B's attack
+    rules:
+    - R-10
+  - id: T-52
+    given: A logout-blocked
+    when: A logs out; A walks onto a PZ tile
+    then:
+    - Both refused
+    rules:
+    - R-11
+    - R-12
+  - id: T-53
+    given: A–B fight; E stands near
+    when: E pushes B
+    then:
+    - Refused until E joins
+    rules:
+    - R-21
+  - id: T-54
+    given: 'Chain: A hits B, B hits C, C stops'
+    when: 60 s after C's last edge
+    then:
+    - A–B situation stays; C leaves; C's frames gone
+    rules:
+    - R-04
+    - R-20
+  - id: T-55
+    given: B in aggression with A
+    when: B dies
+    then:
+    - All edges of B removed.
+    - A's frame on B and any yellow for B gone.
+    - A's white skull continues on its own timer
+    rules:
+    - R-87
+- group: 8
+  name: Secure mode, opening aggression and frames
+  scenarios:
+  - id: T-56
+    given: A in white hand, secure off; B unmarked
+    when: A attacks B directly
+    then:
+    - Allowed.
+    - Edge A -> B, unjustified.
+    - A white skull, PZ block.
+    - A and B yellow-framed
+    rules:
+    - R-16
+    - R-56
+  - id: T-57
+    given: A in white hand, secure on
+    when: A attacks B directly
+    then:
+    - Refused with the secure-mode message.
+    - Nothing recorded
+    rules:
+    - R-56
+  - id: T-58
+    given: A secure off; A and B not in aggression
+    when: A casts area rune over B
+    then:
+    - B not damaged.
+    - No edge, frame or skull
+    rules:
+    - R-17
+  - id: T-59
+    depends_on: T-56
+    given: After T-56
+    when: A casts the same area rune
+    then:
+    - B damaged.
+    - Edge A -> B refreshed
+    rules:
+    - R-17
+  - id: T-60
+    given: A secure off; B and E in the area; only A–B in aggression
+    when: A casts area rune
+    then:
+    - B damaged, E skipped
+    rules:
+    - R-17
+    - R-55
+  - id: T-61
+    given: B hit A (edge B -> A only); A in dove, secure on
+    when: A casts area rune over B
+    then:
+    - 'B damaged: the pair is open.'
+    - Justified
+    rules:
+    - R-17
+  - id: T-62
+    given: B hits A once (edge B -> A only); C in A's party, D in B's party, E unrelated
+    when:
+    then:
+    - A and B see yellow on self and each other.
+    - C sees orange on B.
+    - D sees orange on A.
+    - E sees brown on both
+    rules:
+    - R-23
+  - id: T-63
+    given: A hits B; 40 s later B hits A; then no one acts
+    when: 60 s after A's last hit
+    then:
+    - Frames stay on both (edge B -> A still live).
+    - They go 60 s after B's hit
+    rules:
+    - R-20
+    - R-23
+  - id: T-64
+    given: A in red fist
+    when: A tries to turn secure on
+    then:
+    - Refused, toggle disabled
+    rules:
+    - R-51
+  - id: T-65
+    given: A leaves red fist for white hand
+    when: A attacks unmarked B directly
+    then:
+    - 'Allowed: secure stayed off.'
+    - A white skull
+    rules:
+    - R-51
+    - R-56
+  - id: T-66
+    given: E black-skulled, secure off
+    when: E attacks unmarked B directly
+    then:
+    - Refused
+    rules:
+    - R-45
+  - id: T-67
+    given: A in red fist; B and E unmarked in the area, not in aggression with A
+    when: A casts area rune
+    then:
+    - B and E damaged.
+    - Edges A -> B and A -> E, unjustified.
+    - A white skull, PZ block.
+    - A, B, E yellow-framed
+    rules:
+    - R-17
+    - R-54
+  - id: T-68
+    given: Same as T-67, but A in white hand with secure off
+    when: A casts area rune
+    then:
+    - Nobody damaged.
+    - Nothing recorded.
+    - A keeps no skull
+    rules:
+    - R-17
+    - R-56
+  - id: T-69
+    given: A summons a creature in red fist, then switches to dove; B unmarked, not in aggression
+    when: Summon stands next to B
+    then:
+    - Summon attacks B (keeps red fist).
+    - Edge A -> B opened, unjustified.
+    - A white skull
+    rules:
+    - R-17
+    - R-68

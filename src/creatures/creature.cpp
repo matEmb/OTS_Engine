@@ -20,6 +20,7 @@
 #include "lib/metrics/metrics.hpp"
 #include "lua/creature/creatureevent.hpp"
 #include "map/spectators.hpp"
+#include "creatures/players/components/pvp/pvp_service.hpp"
 #include "creatures/players/player.hpp"
 #include "server/network/protocol/protocolgame.hpp"
 
@@ -599,17 +600,27 @@ void Creature::onDeath() {
 	const auto &thisMaster = getMaster();
 	const auto &thisMonster = getMonster();
 	std::shared_ptr<Creature> lastHitCreatureMaster;
+	std::unordered_set<uint32_t> unjustifiedKillers;
+	if (thisPlayer) {
+		unjustifiedKillers = g_game().pvp().onPlayerDeath(thisPlayer);
+		if (getZoneType() == ZONE_PVP) {
+			setDropLoot(false);
+			setSkillLoss(false);
+		}
+	}
+	const auto isUnjustifiedKiller = [&unjustifiedKillers](const std::shared_ptr<Creature> &killer) {
+		const auto &killerMaster = killer ? killer->getMaster() : nullptr;
+		const auto &killerCreature = killerMaster ? killerMaster : killer;
+		const auto &killerPlayer = killerCreature ? killerCreature->getPlayer() : nullptr;
+		return killerPlayer && unjustifiedKillers.contains(killerPlayer->getGUID());
+	};
 	if (lastHitCreature && thisPlayer) {
 		/**
 		 * @deprecated -- This is here to trigger the deprecated onKill events in lua
 		 */
 		lastHitCreature->deprecatedOnKilledCreature(thisCreature, true);
-		lastHitUnjustified = lastHitCreature->onKilledPlayer(thisPlayer, true);
+		lastHitUnjustified = isUnjustifiedKiller(lastHitCreature);
 		lastHitCreatureMaster = lastHitCreature->getMaster();
-		if (getZoneType() == ZONE_PVP) {
-			setDropLoot(false);
-			setSkillLoss(false);
-		}
 	} else {
 		lastHitCreatureMaster = nullptr;
 	}
@@ -675,13 +686,6 @@ void Creature::onDeath() {
 	for (const auto &killer : killers) {
 		if (thisMonster) {
 			killer->onKilledMonster(thisMonster);
-		} else if (thisPlayer) {
-			bool isResponsible = mostDamageCreature == killer || (mostDamageCreatureMaster && mostDamageCreatureMaster == killer);
-			if (isResponsible && !lastHitUnjustified) {
-				killer->onKilledPlayer(thisPlayer, false);
-			}
-
-			killer->removeAttacked(thisPlayer);
 		}
 	}
 
@@ -690,7 +694,8 @@ void Creature::onDeath() {
 	 */
 	if (mostDamageCreature && (mostDamageCreature != lastHitCreature || thisMonster) && mostDamageCreature != lastHitCreatureMaster) {
 		if (lastHitCreature != mostDamageCreatureMaster && (lastHitCreatureMaster == nullptr || mostDamageCreatureMaster != lastHitCreatureMaster)) {
-			mostDamageUnjustified = mostDamageCreature->deprecatedOnKilledCreature(thisCreature, false);
+			mostDamageCreature->deprecatedOnKilledCreature(thisCreature, false);
+			mostDamageUnjustified = isUnjustifiedKiller(mostDamageCreature);
 		}
 	}
 
@@ -1369,6 +1374,9 @@ bool Creature::setMaster(const std::shared_ptr<Creature> &newMaster, bool reload
 	}
 	if (newMaster) {
 		newMaster->m_summons.emplace_back(self);
+		if (newMaster->getPlayer()) {
+			m_summonTactics = g_game().pvp().tacticsOf(newMaster);
+		}
 	}
 
 	m_master = newMaster;

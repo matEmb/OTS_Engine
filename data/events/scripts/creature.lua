@@ -3,28 +3,8 @@ function Creature:onTargetCombat(target)
 		return true
 	end
 
-	if (target:isMonster() and self:isPlayer() and target:getMaster() == self) or (self:isMonster() and target:isPlayer() and self:getMaster() == target) then
+	if self:isMonster() and target:isPlayer() and self:getMaster() == target then
 		return RETURNVALUE_YOUMAYNOTATTACKTHISCREATURE
-	end
-
-	if not IsRetroPVP() or PARTY_PROTECTION ~= 0 then
-		if self:isPlayer() and target:isPlayer() then
-			local party = self:getParty()
-			if party then
-				local targetParty = target:getParty()
-				if targetParty and targetParty == party then
-					return RETURNVALUE_YOUMAYNOTATTACKTHISPLAYER
-				end
-			end
-		end
-	end
-
-	if not IsExpertPVP() and (not IsRetroPVP() or ADVANCED_SECURE_MODE ~= 0) then
-		if self:isPlayer() and target:isPlayer() then
-			if self:hasSecureMode() then
-				return RETURNVALUE_YOUMAYNOTATTACKTHISPLAYER
-			end
-		end
 	end
 
 	self:addEventStamina(target)

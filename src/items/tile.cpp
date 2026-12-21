@@ -15,6 +15,7 @@
 #include "creatures/creature.hpp"
 #include "creatures/monsters/monster.hpp"
 #include "creatures/players/components/pvp/expert_pvp.hpp"
+#include "creatures/players/components/pvp/pvp_service.hpp"
 #include "creatures/players/player.hpp"
 #include "enums/account_type.hpp"
 #include "game/game.hpp"
@@ -55,15 +56,12 @@ namespace {
 			bool handledItem = false;
 			if (const auto &field = item->getMagicField()) {
 				const auto fieldContext = ExpertPvp::getFieldContext(field);
-				const auto relation = ExpertPvp::classifyFieldRelation(fieldContext, creature);
-				const auto decision = ExpertPvp::evaluateFieldStep(fieldContext, relation.facts);
-				if (decision.handled) {
+				if (ExpertPvp::isOwnedWall(fieldContext)) {
 					handledExpertField = true;
 					handledItem = true;
-					if (!decision.canStep) {
-						if (hasBitSet(FLAG_WALKSTEP, tileFlags) && !hasBitSet(FLAG_PATHFINDING, tileFlags)) {
-							ExpertPvp::applyFieldStepSideEffects(decision, relation.facts);
-						}
+					const bool walkStep = hasBitSet(FLAG_WALKSTEP, tileFlags) && !hasBitSet(FLAG_PATHFINDING, tileFlags);
+					auto &pvp = g_game().pvp();
+					if (walkStep ? pvp.tryWallStep(fieldContext, player) : pvp.wallBlocks(fieldContext, player)) {
 						ret = RETURNVALUE_NOTENOUGHROOM;
 						return true;
 					}

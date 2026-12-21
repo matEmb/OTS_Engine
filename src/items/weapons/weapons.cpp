@@ -17,6 +17,7 @@
 #include "lib/di/container.hpp"
 #include "lua/scripts/scripts.hpp"
 #include "lua/global/lua_variant.hpp"
+#include "creatures/players/components/pvp/pvp_service.hpp"
 #include "creatures/players/player.hpp"
 
 namespace {
@@ -566,7 +567,7 @@ bool WeaponMelee::useWeapon(const std::shared_ptr<Player> &player, const std::sh
 			if (firstTile) {
 				if (const CreatureVector* tileCreatures = firstTile->getCreatures()) {
 					for (const auto &tileCreature : *tileCreatures) {
-						if (tileCreature->getMonster() || (tileCreature->getPlayer() && !player->hasSecureMode())) {
+						if (tileCreature->getMonster() || (tileCreature->getPlayer() && g_game().pvp().canHarm(player, tileCreature, PvpSource::Area) == RETURNVALUE_NOERROR)) {
 							internalUseWeapon(player, item, tileCreature, damageModifier, cleavePercent);
 						}
 					}
@@ -575,7 +576,7 @@ bool WeaponMelee::useWeapon(const std::shared_ptr<Player> &player, const std::sh
 			if (secondTile) {
 				if (const CreatureVector* tileCreatures = secondTile->getCreatures()) {
 					for (const auto &tileCreature : *tileCreatures) {
-						if (tileCreature->getMonster() || (tileCreature->getPlayer() && !player->hasSecureMode())) {
+						if (tileCreature->getMonster() || (tileCreature->getPlayer() && g_game().pvp().canHarm(player, tileCreature, PvpSource::Area) == RETURNVALUE_NOERROR)) {
 							internalUseWeapon(player, item, tileCreature, damageModifier, cleavePercent);
 						}
 					}

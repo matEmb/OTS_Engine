@@ -21,7 +21,7 @@ end
 
 function IsRetroPVP()
 	local worldType = getWorldType()
-	return worldType == "retro-pvp" or worldType == "pvp"
+	return worldType == "retro-pvp" or worldType == "pvp" or worldType == "retro-pvp-enforced"
 end
 
 function IsExpertPVP()
@@ -33,8 +33,6 @@ function IsTravelFree()
 end
 
 -- NOTE: 0 is disabled.
-PARTY_PROTECTION = (IsRetroPVP() and 0) or 1
-ADVANCED_SECURE_MODE = (IsRetroPVP() and 0) or 1
 
 NORTH = DIRECTION_NORTH
 EAST = DIRECTION_EAST

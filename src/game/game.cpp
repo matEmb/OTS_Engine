@@ -25,7 +25,7 @@
 #include "creatures/players/highscore_category.hpp"
 #include "creatures/players/imbuements/imbuements.hpp"
 #include "creatures/players/player.hpp"
-#include "creatures/players/components/pvp/expert_pvp.hpp"
+#include "creatures/players/components/pvp/pvp_service.hpp"
 #include "enums/player_wheel.hpp"
 #include "database/databasetasks.hpp"
 #include "game/scheduling/dispatcher.hpp"
@@ -561,6 +561,7 @@ namespace InternalGame {
 
 Game::Game() {
 	worldLayerRuntime = std::make_unique<WorldLayerRuntime>();
+	m_pvp = std::make_unique<PvpService>();
 	[[maybe_unused]] auto &[choices1_text, choices1_value] = offlineTrainingWindow.choices.emplace_back("Fist Fighting and Shielding", SKILL_FIST);
 	[[maybe_unused]] auto &[choices2_text, choices2_value] = offlineTrainingWindow.choices.emplace_back("Sword Fighting and Shielding", SKILL_SWORD);
 	[[maybe_unused]] auto &[choices3_text, choices3_value] = offlineTrainingWindow.choices.emplace_back("Axe Fighting and Shielding", SKILL_AXE);
@@ -925,6 +926,9 @@ void Game::start(ServiceManager* manager) {
 	[[maybe_unused]] auto eventId6 = g_dispatcher().cycleEvent(
 		EVENT_LUA_GARBAGE_COLLECTION, [this] { g_luaEnvironment().collectGarbage(); }, "Calling GC", DispatcherLane::Maintenance
 	);
+	[[maybe_unused]] auto eventPvp = g_dispatcher().cycleEvent(
+		EVENT_PVP_INTERVAL_MS, [this] { m_pvp->tick(); }, "PvpService::tick"
+	);
 	auto marketItemsPriceIntervalMinutes = g_configManager().getNumber(MARKET_REFRESH_PRICES);
 	if (marketItemsPriceIntervalMinutes > 0) {
 		auto marketItemsPriceIntervalMS = marketItemsPriceIntervalMinutes * 60000;
@@ -947,6 +951,11 @@ GameState_t Game::getGameState() const {
 
 void Game::setWorldType(WorldType_t type) {
 	worldType = type;
+	m_pvp->reloadRules();
+}
+
+PvpService &Game::pvp() const {
+	return *m_pvp;
 }
 
 const std::unique_ptr<TeamFinder> &Game::getTeamFinder(const std::shared_ptr<Player> &player) const {
@@ -1882,6 +1891,11 @@ void Game::playerMoveCreature(const std::shared_ptr<Player> &player, const std::
 
 		if (!Position::areInRange<1, 1, 0>(movingCreaturePos, player->getPosition())) {
 			player->sendCancelMessage(RETURNVALUE_NOTPOSSIBLE);
+			return;
+		}
+
+		if (const auto &movingPlayer = movingCreature->getPlayer(); movingPlayer && !pvp().canPush(player, movingPlayer)) {
+			player->sendCancelMessage(RETURNVALUE_NOTMOVABLE);
 			return;
 		}
 
@@ -7121,9 +7135,18 @@ void Game::playerSetFightModes(uint32_t playerId, FightMode_t fightMode, bool ch
 
 	player->setFightMode(fightMode);
 	player->setChaseMode(chaseMode);
-	player->setSecureMode(secureMode);
-	if (ExpertPvp::isEnabled()) {
-		player->setPvpMode(pvpMode);
+	pvp().requestTactics(player, pvpMode, secureMode);
+}
+
+void Game::playerJoinAggression(uint32_t playerId, uint32_t creatureId) {
+	const auto &player = getPlayerByID(playerId);
+	const auto &target = getPlayerByID(creatureId);
+	if (!player || !target || !player->canSee(target->getPosition())) {
+		return;
+	}
+
+	if (!pvp().tryJoin(player, target)) {
+		player->sendCancelMessage("You cannot join this fight.");
 	}
 }
 
@@ -8429,9 +8452,6 @@ bool Game::combatChangeHealth(const std::shared_ptr<Creature> &attacker, const s
 		}
 
 		auto targetPlayer = target->getPlayer();
-		if (attackerPlayer && targetPlayer && attackerPlayer->getSkull() == SKULL_BLACK && attackerPlayer->getSkullClient(targetPlayer) == SKULL_NONE) {
-			return false;
-		}
 
 		if (damage.origin != ORIGIN_NONE) {
 			const auto events = target->getCreatureEvents(CREATURE_EVENT_HEALTHCHANGE);
@@ -8529,9 +8549,6 @@ bool Game::combatChangeHealth(const std::shared_ptr<Creature> &attacker, const s
 		const auto &attackerPlayer = attacker ? attacker->getPlayer() : nullptr;
 
 		const auto &targetPlayer = target->getPlayer();
-		if (attackerPlayer && targetPlayer && attackerPlayer->getSkull() == SKULL_BLACK && attackerPlayer->getSkullClient(targetPlayer) == SKULL_NONE) {
-			return false;
-		}
 
 		if (damage.origin != ORIGIN_NONE) {
 			const auto events = target->getCreatureEvents(CREATURE_EVENT_HEALTHCHANGE);
@@ -8689,6 +8706,7 @@ bool Game::combatChangeHealth(const std::shared_ptr<Creature> &attacker, const s
 					}
 				}
 
+				pvp().recordDamage(attacker, damage.pvpOwnerGuid, target, manaDamage);
 				target->drainMana(attacker, manaDamage);
 
 				if (target->getMana() == 0 && manaShield > 0) {
@@ -8804,6 +8822,7 @@ bool Game::combatChangeHealth(const std::shared_ptr<Creature> &attacker, const s
 			damage.secondary.value = std::min<int32_t>(damage.secondary.value, targetHealth - damage.primary.value);
 		}
 
+		pvp().recordDamage(attacker, damage.pvpOwnerGuid, target, realDamage);
 		target->drainHealth(attacker, realDamage);
 		if (realDamage > 0 && targetMonster) {
 			if (targetMonster->israndomStepping()) {
@@ -9165,10 +9184,6 @@ bool Game::combatChangeMana(const std::shared_ptr<Creature> &attacker, const std
 	}
 
 	if (manaChange > 0) {
-		if (attackerPlayer && targetPlayer && attackerPlayer->getSkull() == SKULL_BLACK && attackerPlayer->getSkullClient(targetPlayer) == SKULL_NONE) {
-			return false;
-		}
-
 		if (damage.origin != ORIGIN_NONE) {
 			const auto events = target->getCreatureEvents(CREATURE_EVENT_MANACHANGE);
 			if (!events.empty()) {
@@ -9237,10 +9252,6 @@ bool Game::combatChangeMana(const std::shared_ptr<Creature> &attacker, const std
 			if (!target->isInGhostMode()) {
 				addMagicEffect(targetPos, CONST_ME_POFF);
 			}
-			return false;
-		}
-
-		if (attackerPlayer && targetPlayer && attackerPlayer->getSkull() == SKULL_BLACK && attackerPlayer->getSkullClient(targetPlayer) == SKULL_NONE) {
 			return false;
 		}
 
@@ -9622,7 +9633,7 @@ void Game::updateCreatureWalkthrough(const std::shared_ptr<Creature> &creature) 
 }
 
 void Game::updateCreatureSkull(const std::shared_ptr<Creature> &creature) const {
-	if (getWorldType() != WORLD_TYPE_PVP) {
+	if (getWorldType() != WORLD_TYPE_PVP && !creature->getPlayer()) {
 		return;
 	}
 
@@ -11710,6 +11721,7 @@ void Game::addPlayer(const std::shared_ptr<Player> &player) {
 	mappedPlayerNames[lowercase_name] = player;
 	wildcardTree->insert(lowercase_name);
 	players[player->getID()] = player;
+	pvp().trackPlayer(player);
 }
 
 void Game::removePlayer(const std::shared_ptr<Player> &player) {
@@ -11717,7 +11729,7 @@ void Game::removePlayer(const std::shared_ptr<Player> &player) {
 	mappedPlayerNames.erase(lowercase_name);
 	wildcardTree->remove(lowercase_name);
 	players.erase(player->getID());
-	ExpertPvp::refreshAllVisibleSituationMarks();
+	pvp().untrackPlayer(player);
 }
 
 void Game::addNpc(const std::shared_ptr<Npc> &npc) {

@@ -136,6 +136,8 @@ bool ConfigManager::load() {
 	loadBoolConfig(L, PREY_ENABLED, "preySystemEnabled", true);
 	loadBoolConfig(L, PREY_FREE_THIRD_SLOT, "preyFreeThirdSlot", false);
 	loadBoolConfig(L, PUSH_WHEN_ATTACKING, "pushWhenAttacking", false);
+	loadBoolConfig(L, PVP_FIELD_HURTS_CASTER, "pvpFieldHurtsCaster", false);
+	loadBoolConfig(L, PVP_FRAMES_ENABLED, "pvpFramesEnabled", true);
 	loadBoolConfig(L, RATE_USE_STAGES, "rateUseStages", false);
 	loadBoolConfig(L, REFUND_BEGINNING_WEAPON_MANA, "refundBeginningWeaponMana", false);
 	loadBoolConfig(L, REMOVE_BEGINNING_WEAPON_AMMO, "removeBeginningWeaponAmmunition", true);
@@ -199,6 +201,7 @@ bool ConfigManager::load() {
 	loadFloatConfig(L, ONSLAUGHT_CHANCE_FORMULA_B, "onslaughtChanceFormulaB", 0.4);
 	loadFloatConfig(L, ONSLAUGHT_CHANCE_FORMULA_C, "onslaughtChanceFormulaC", 0.05);
 	loadFloatConfig(L, PARTY_SHARE_LOOT_BOOSTS_DIMINISHING_FACTOR, "partyShareLootBoostsDimishingFactor", 0.7f);
+	loadFloatConfig(L, PVP_ASSIST_WEIGHT, "pvpAssistWeight", 0.5f);
 	loadFloatConfig(L, PVP_RATE_DAMAGE_REDUCTION_PER_LEVEL, "pvpRateDamageReductionPerLevel", 0.0);
 	loadFloatConfig(L, PVP_RATE_DAMAGE_TAKEN_PER_LEVEL, "pvpRateDamageTakenPerLevel", 0.0);
 	loadFloatConfig(L, RATE_ATTACK_SPEED, "rateAttackSpeed", 1.0);
@@ -351,6 +354,8 @@ bool ConfigManager::load() {
 	loadIntConfig(L, PUSH_DELAY, "pushDelay", 1000);
 	loadIntConfig(L, PUSH_DISTANCE_DELAY, "pushDistanceDelay", 1500);
 	loadIntConfig(L, PVP_MAX_LEVEL_DIFFERENCE, "pvpMaxLevelDifference", 0);
+	loadIntConfig(L, PVP_DAMAGE_PERCENT, "pvpDamagePercent", 50);
+	loadIntConfig(L, PVP_MAX_FULL_PARTICIPANTS, "pvpMaxFullParticipants", 5);
 	loadIntConfig(L, PZ_LOCKED, "pzLocked", 60000);
 	loadIntConfig(L, RATE_EXPERIENCE, "rateExp", 1);
 	loadIntConfig(L, RATE_KILLING_IN_THE_NAME_OF_POINTS, "rateKillingInTheNameOfPoints", 1);
@@ -418,6 +423,7 @@ bool ConfigManager::load() {
 	loadStringConfig(L, LUA_SCRIPT_BYTECODE_CACHE_PATH, "luaScriptBytecodeCachePath", "cache/lua-bytecode");
 	loadStringConfig(L, OWNER_EMAIL, "ownerEmail", "");
 	loadStringConfig(L, OWNER_NAME, "ownerName", "");
+	loadStringConfig(L, PVP_SUPPORT_RULE, "pvpSupportRule", "same-side");
 	loadStringConfig(L, SAVE_INTERVAL_TYPE, "saveIntervalType", "");
 	loadStringConfig(L, SERVER_MOTD, "serverMotd", "");
 	loadStringConfig(L, SERVER_NAME, "serverName", "");

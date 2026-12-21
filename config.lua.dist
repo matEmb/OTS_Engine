@@ -25,12 +25,13 @@ toggleMaintainMode = false
 maintainModeMessage = ""
 
 -- Combat settings
--- NOTE: valid values for worldType are: "expert-pvp", "retro-pvp", "pvp", "no-pvp" and "pvp-enforced"
+-- NOTE: valid values for worldType are: "expert-pvp" (Open PvP), "retro-pvp", "pvp", "no-pvp" (Optional PvP),
+--       "pvp-enforced" (Hardcore PvP) and "retro-pvp-enforced"
 -- NOTE: "pvp" is kept as a compatibility alias for "retro-pvp"
 -- NOTE: removeBeginningWeaponAmmunition: spears, arrows, bolt have endless ammo (allows training for paladins)
 -- NOTE: refundManaOnBeginningWeapons: wand of vortex and snakebite refund mana used (allows training for mages)
 -- NOTE: loginProtectionTime in MS
-worldType = "pvp"
+worldType = "expert-pvp"
 hotkeyAimbotEnabled = true
 protectionLevel = 7
 pzLocked = 60 * 1000
@@ -48,10 +49,25 @@ expFromPlayersLevelRange = 75
 dayKillsToRedSkull = 3
 weekKillsToRedSkull = 5
 monthKillsToRedSkull = 10
-redSkullDuration = 1
-blackSkullDuration = 3
+redSkullDuration = 30
+blackSkullDuration = 45
 orangeSkullDuration = 7
 loginProtectionTime = 10 * 1000
+
+-- PvP rules
+-- NOTE: pvpDamagePercent: share of the normal damage one player deals to another. Black skulls always take 100
+-- NOTE: pvpAssistWeight: unjustified points for helping an unjustified kill without dealing damage
+-- NOTE: pvpMaxFullParticipants: up to this many damage dealers share one kill, more of them share this many kills
+-- NOTE: pvpSupportRule: who may heal or buff a fighting player for free, the others become part of the fight or are
+--       refused. "same-side", "any-aggression" or "retail"
+-- NOTE: pvpFramesEnabled: coloured frames around fighting players
+-- NOTE: pvpFieldHurtsCaster: a player's own fire, poison and energy fields hurt them too
+pvpDamagePercent = 50
+pvpAssistWeight = 0.5
+pvpMaxFullParticipants = 5
+pvpSupportRule = "same-side"
+pvpFramesEnabled = true
+pvpFieldHurtsCaster = false
 
 cleanProtectionZones = false
 

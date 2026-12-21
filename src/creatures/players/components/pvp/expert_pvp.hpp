@@ -18,8 +18,6 @@
 
 class Creature;
 class Item;
-class Player;
-enum CreatureMark_t : uint8_t;
 
 class ExpertPvp {
 public:
@@ -36,27 +34,15 @@ public:
 	[[nodiscard]] static ExpertPvpModeResult modeFromClientByte(uint8_t rawMode);
 	[[nodiscard]] static ExpertPvpModeResult normalizeMode(PvpMode_t requestedMode, ExpertPvpModeSource source = ExpertPvpModeSource::StoredPlayerState);
 
-	[[nodiscard]] static ExpertPvpRelationResult classifyRelation(const ExpertPvpRelationContext &context);
-	[[nodiscard]] static ExpertPvpRelationResult classifyRelation(const std::shared_ptr<Player> &actor, const std::shared_ptr<const Creature> &subject);
-	[[nodiscard]] static ExpertPvpRelationResult classifyFieldRelation(const ExpertFieldContext &fieldContext, const std::shared_ptr<Creature> &subject);
-	[[nodiscard]] static ExpertPvpDecision evaluateCombatAction(ExpertPvpActionKind actionKind, const ExpertPvpRelationContext &relationContext);
-	[[nodiscard]] static ExpertPvpDecision evaluateCombatAction(PvpMode_t actorMode, ExpertPvpActionKind actionKind, const ExpertPvpRelationContext &relationContext);
-	[[nodiscard]] static ExpertPvpWalkthroughDecision canWalkThrough(const ExpertPvpRelationContext &relationContext);
-	[[nodiscard]] static ExpertPvpWalkthroughDecision evaluateWalkthrough(const ExpertPvpRelationContext &relationContext);
-	[[nodiscard]] static ExpertPvpFieldStepDecision evaluateFieldStep(const ExpertFieldContext &fieldContext, const ExpertPvpRelationContext &relationContext);
-	[[nodiscard]] static ExpertPvpFieldDamageDecision evaluateFieldDamage(const ExpertFieldContext &fieldContext, const ExpertPvpRelationContext &relationContext);
-	[[nodiscard]] static ExpertPvpFieldVisualDecision getFieldClientId(const ExpertFieldContext &fieldContext, const ExpertPvpRelationContext &relationContext);
-	[[nodiscard]] static ExpertPvpSituationMark getSituationMark(const std::shared_ptr<Player> &subject, const std::shared_ptr<Player> &viewer);
-	[[nodiscard]] static CreatureMark_t getSituationCreatureMark(const std::shared_ptr<Player> &subject, const std::shared_ptr<Player> &viewer);
-	static void refreshCreatureMarkForViewer(const std::shared_ptr<Player> &viewer, const std::shared_ptr<Player> &subject);
-	static void refreshVisibleSituationMarks(const std::shared_ptr<Player> &first, const std::shared_ptr<Player> &second);
-	static void refreshAllVisibleSituationMarks();
-	static void applyCombatSideEffects(const ExpertPvpDecision &decision, const ExpertPvpRelationContext &relationContext);
-	static void applyFieldStepSideEffects(const ExpertPvpFieldStepDecision &decision, const ExpertPvpRelationContext &relationContext);
-	static void applyWalkthroughSideEffects(const ExpertPvpWalkthroughDecision &decision, const ExpertPvpRelationContext &relationContext);
-
 	[[nodiscard]] static bool isExpertFieldItem(uint16_t itemId);
-	[[nodiscard]] static ExpertFieldContext makeFieldContext(uint32_t ownerGuid, PvpMode_t ownerMode, uint16_t itemId, bool ownerWasPlayerOrSummon);
+	[[nodiscard]] static ExpertFieldContext makeFieldContext(uint32_t ownerGuid, PvpMode_t ownerMode, bool ownerSecure, uint16_t itemId, bool ownerWasPlayerOrSummon);
 	[[nodiscard]] static ExpertFieldContext getFieldContext(const std::shared_ptr<Item> &item);
+	/// True for a player's magic wall or wild growth, whose blocking depends on the owner's tactics.
+	[[nodiscard]] static bool isOwnedWall(const ExpertFieldContext &context);
+	/// True for any wall or damaging field created by a player or a player's summon.
+	[[nodiscard]] static bool isOwnedField(const ExpertFieldContext &context);
+	/// Client look of a damaging field that cannot hurt the viewer: the non-PvP item of the same stage.
+	/// Returns `itemId` when there is none.
+	[[nodiscard]] static uint16_t harmlessFieldLook(uint16_t itemId);
 	[[nodiscard]] static ExpertFieldContext attachFieldContext(const std::shared_ptr<Item> &item, const std::shared_ptr<Creature> &owner);
 };

@@ -10,6 +10,7 @@
 #pragma once
 
 #include "creatures/creatures_definitions.hpp"
+#include "creatures/players/components/pvp/pvp_engine.hpp"
 #include "game/game_definitions.hpp"
 #include "game/movement/position.hpp"
 #include "items/thing.hpp"
@@ -569,9 +570,7 @@ public:
 	 * @deprecated -- This is here to trigger the deprecated onKill events in lua
 	 */
 	bool deprecatedOnKilledCreature(const std::shared_ptr<Creature> &target, bool lastHit);
-	virtual bool onKilledPlayer([[maybe_unused]] const std::shared_ptr<Player> &target, [[maybe_unused]] bool lastHit) {
-		return false;
-	};
+
 	virtual bool onKilledMonster([[maybe_unused]] const std::shared_ptr<Monster> &target) {
 		return false;
 	};
@@ -815,6 +814,11 @@ public:
 	void detachEffectById(uint16_t id);
 	std::vector<uint16_t> getAttachedEffectList() const {
 		return attachedEffectList;
+	}
+
+	/// Tactics of the player master at the moment of summoning.
+	[[nodiscard]] const PvpTactics &getSummonTactics() const {
+		return m_summonTactics;
 	}
 
 	void setCombatDamage(const CombatDamage &damage);
@@ -1081,6 +1085,7 @@ private:
 	// True only while new async work must be deferred to a follow-up batch.
 	bool m_isExecutingAsyncTasks = false;
 	CombatDamage m_combatDamage;
+	PvpTactics m_summonTactics;
 	std::vector<uint16_t> attachedEffectList;
 	std::string shader;
 };

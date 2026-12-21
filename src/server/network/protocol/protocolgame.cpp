@@ -31,6 +31,7 @@
 #include "creatures/players/player.hpp"
 #include "creatures/players/components/player_forge_history.hpp"
 #include "creatures/players/components/pvp/expert_pvp.hpp"
+#include "creatures/players/components/pvp/pvp_service.hpp"
 #include "enums/player_icons.hpp"
 #include "game/game.hpp"
 #include "game/modal_window/modal_window.hpp"
@@ -628,13 +629,17 @@ namespace {
 		}
 
 		const auto fieldContext = ExpertPvp::getFieldContext(item);
-		const auto relation = ExpertPvp::classifyFieldRelation(fieldContext, viewer);
-		const auto decision = ExpertPvp::getFieldClientId(fieldContext, relation.facts);
-		if (!decision.handled || decision.clientItemId == 0) {
+		if (!ExpertPvp::isOwnedField(fieldContext)) {
 			return item->getID();
 		}
 
-		return decision.clientItemId;
+		const bool active = g_game().pvp().fieldLooksActive(fieldContext, viewer);
+		if (!ExpertPvp::isOwnedWall(fieldContext)) {
+			// Damaging fields decay through stages, so the look follows the current item.
+			return active ? item->getID() : ExpertPvp::harmlessFieldLook(item->getID());
+		}
+		const auto visualId = active ? fieldContext.blockingVisualItemId : fieldContext.safeVisualItemId;
+		return visualId != 0 ? visualId : item->getID();
 	}
 } // namespace
 
@@ -1025,9 +1030,7 @@ void ProtocolGame::login(const std::string &name, uint32_t accountId, OperatingS
 			disconnectClient("Your character could not be loaded, please contact an adminstrator.");
 			return;
 		}
-		if (ExpertPvp::isEnabled() && !hasProtocolFeature(protocolProfile, ProtocolFeature::ExpertPvpModeByte)) {
-			player->setPvpMode(PVP_MODE_DOVE);
-		}
+		g_game().pvp().restoreTactics(player, hasProtocolFeature(protocolProfile, ProtocolFeature::ExpertPvpModeByte));
 
 		player->setOperatingSystem(operatingSystem);
 
@@ -1065,6 +1068,7 @@ void ProtocolGame::login(const std::string &name, uint32_t accountId, OperatingS
 		player->lastIP = player->getIP();
 		player->lastLoginSaved = std::max<time_t>(time(nullptr), player->lastLoginSaved + 1);
 		player->loginProtectionTime = OTSYS_TIME() + g_configManager().getNumber(LOGIN_PROTECTION_TIME);
+		g_game().pvp().onLogin(player);
 		acceptPackets = true;
 	} else {
 		if (eventConnect != 0 || !g_configManager().getBoolean(REPLACE_KICK_ON_LOGIN)) {
@@ -1109,9 +1113,7 @@ void ProtocolGame::connect(const std::string &playerName, OperatingSystem_t oper
 	}
 
 	player = foundPlayer;
-	if (ExpertPvp::isEnabled() && !hasProtocolFeature(protocolProfile, ProtocolFeature::ExpertPvpModeByte)) {
-		player->setPvpMode(PVP_MODE_DOVE);
-	}
+	g_game().pvp().restoreTactics(player, hasProtocolFeature(protocolProfile, ProtocolFeature::ExpertPvpModeByte));
 
 	g_chat().removeUserFromAllChannels(player);
 	player->clearModalWindows();
@@ -2750,25 +2752,29 @@ void ProtocolGame::parseSay(NetworkMessage &msg) {
 }
 
 void ProtocolGame::parseFightModes(NetworkMessage &msg) {
+	// R-58: clients without expert controls choose between yellow hand and red fist with the secure switch.
+	const auto readPvpMode = [this](uint8_t rawMode, bool secureMode) {
+		if (hasProtocolFeature(protocolProfile, ProtocolFeature::ExpertPvpModeByte)) {
+			return ExpertPvp::modeFromClientByte(rawMode).mode;
+		}
+		return secureMode ? PVP_MODE_YELLOW_HAND : PVP_MODE_RED_FIST;
+	};
+
 	if (hasProtocolFeature(protocolProfile, ProtocolFeature::TacticsWithoutFightMode)) {
 		const bool chaseMode = msg.getByte() != 0;
 		const bool secureMode = msg.getByte() != 0;
 		const uint8_t rawPvpMode = msg.getByte(); // 0 - dove, 1 - white hand, 2 - yellow hand, 3 - red fist
-		ExpertPvpModeResult pvpMode = ExpertPvp::defaultModeForClient();
-		if (hasProtocolFeature(protocolProfile, ProtocolFeature::ExpertPvpModeByte)) {
-			pvpMode = ExpertPvp::modeFromClientByte(rawPvpMode);
-		}
 
-		g_game().playerSetFightModes(player->getID(), FIGHTMODE_ATTACK, chaseMode, secureMode, pvpMode.mode);
+		g_game().playerSetFightModes(player->getID(), FIGHTMODE_ATTACK, chaseMode, secureMode, readPvpMode(rawPvpMode, secureMode));
 		return;
 	}
 
 	uint8_t rawFightMode = msg.getByte(); // 1 - offensive, 2 - balanced, 3 - defensive
 	uint8_t rawChaseMode = msg.getByte(); // 0 - stand while fightning, 1 - chase opponent
 	uint8_t rawSecureMode = msg.getByte(); // 0 - can't attack unmarked, 1 - can attack unmarked
-	ExpertPvpModeResult pvpMode = ExpertPvp::defaultModeForClient();
+	uint8_t rawPvpMode = PVP_MODE_DOVE;
 	if (hasProtocolFeature(protocolProfile, ProtocolFeature::ExpertPvpModeByte)) {
-		pvpMode = ExpertPvp::modeFromClientByte(msg.getByte()); // pvp mode introduced in 10.0
+		rawPvpMode = msg.getByte(); // pvp mode introduced in 10.0
 	}
 
 	FightMode_t fightMode;
@@ -2780,7 +2786,7 @@ void ProtocolGame::parseFightModes(NetworkMessage &msg) {
 		fightMode = FIGHTMODE_DEFENSE;
 	}
 
-	g_game().playerSetFightModes(player->getID(), fightMode, rawChaseMode != 0, rawSecureMode != 0, pvpMode.mode);
+	g_game().playerSetFightModes(player->getID(), fightMode, rawChaseMode != 0, rawSecureMode != 0, readPvpMode(rawPvpMode, rawSecureMode != 0));
 }
 
 void ProtocolGame::parseAttack(NetworkMessage &msg) {
@@ -3302,7 +3308,8 @@ void ProtocolGame::parseCharacterTradeConfigurationAction(NetworkMessage &msg) {
 }
 
 void ProtocolGame::parseJoinAggression(NetworkMessage &msg) {
-	msg.get<uint32_t>();
+	const auto creatureId = msg.get<uint32_t>();
+	g_game().playerJoinAggression(player->getID(), creatureId);
 }
 
 void ProtocolGame::parseEditGuildMessage(NetworkMessage &msg) {
@@ -4690,7 +4697,7 @@ void ProtocolGame::sendCreatureEmblem(const std::shared_ptr<Creature> &creature)
 }
 
 void ProtocolGame::sendCreatureSkull(const std::shared_ptr<Creature> &creature) {
-	if (g_game().getWorldType() != WORLD_TYPE_PVP) {
+	if (g_game().getWorldType() != WORLD_TYPE_PVP && !creature->getPlayer()) {
 		return;
 	}
 
@@ -9764,7 +9771,7 @@ void ProtocolGame::AddCreature(NetworkMessage &msg, const std::shared_ptr<Creatu
 
 	auto bubble = creature->getSpeechBubble();
 	msg.addByte(oldProtocol && bubble == SPEECHBUBBLE_HIRELING ? static_cast<uint8_t>(SPEECHBUBBLE_NONE) : bubble);
-	msg.addByte(isCurrentProtocolProfile(protocolProfile) ? ExpertPvp::getSituationCreatureMark(otherPlayer, player) : CREATURE_MARK_UNMARKED);
+	msg.addByte(isCurrentProtocolProfile(protocolProfile) ? g_game().pvp().markFor(player, creature) : CREATURE_MARK_UNMARKED);
 	if (!oldProtocol) {
 		msg.addByte(0x00); // inspection type
 	} else if (otherPlayer) {

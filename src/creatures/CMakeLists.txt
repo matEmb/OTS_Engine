@@ -42,6 +42,9 @@ target_sources(
             players/components/player_title.cpp
             players/components/pvp/expert_pvp.cpp
             players/components/pvp/player_pvp.cpp
+            players/components/pvp/aggression_graph.cpp
+            players/components/pvp/pvp_engine.cpp
+            players/components/pvp/pvp_service.cpp
             players/components/wheel/player_wheel.cpp
             players/components/player_vip.cpp
             players/components/wheel/wheel_gems.cpp

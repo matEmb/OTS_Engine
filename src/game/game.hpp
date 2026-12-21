@@ -64,6 +64,7 @@ using CreatureVector = std::vector<std::shared_ptr<Creature>>;
 static constexpr uint16_t SERVER_BEAT = 0x32;
 static constexpr int32_t EVENT_MS = 10000;
 static constexpr int32_t EVENT_LIGHTINTERVAL_MS = 10000;
+static constexpr int32_t EVENT_PVP_INTERVAL_MS = 500;
 static constexpr int32_t EVENT_DECAYINTERVAL = 250;
 static constexpr int32_t EVENT_DECAY_BUCKETS = 4;
 static constexpr int32_t EVENT_FORGEABLEMONSTERCHECKINTERVAL = 300000;
@@ -93,6 +94,7 @@ struct PlayerStats {
 };
 
 class WorldLayerRuntime;
+class PvpService;
 
 class Game {
 public:
@@ -402,6 +404,9 @@ public:
 	void playerSetAttackedCreature(uint32_t playerId, uint32_t creatureId);
 	void playerFollowCreature(uint32_t playerId, uint32_t creatureId);
 	void playerCancelAttackAndFollow(uint32_t playerId);
+	/// Server-side PvP rules and state.
+	[[nodiscard]] PvpService &pvp() const;
+	void playerJoinAggression(uint32_t playerId, uint32_t creatureId);
 	void playerSetFightModes(uint32_t playerId, FightMode_t fightMode, bool chaseMode, bool secureMode, PvpMode_t pvpMode = PVP_MODE_DOVE);
 	void playerLookAt(uint32_t playerId, uint16_t itemId, const Position &pos, uint8_t stackPos);
 	void playerLookInBattleList(uint32_t playerId, uint32_t creatureId);
@@ -778,6 +783,7 @@ public:
 
 private:
 	std::unique_ptr<WorldLayerRuntime> worldLayerRuntime;
+	std::unique_ptr<PvpService> m_pvp;
 	std::map<uint16_t, Achievement> m_achievements;
 	std::map<std::string, uint16_t> m_achievementsNameToId;
 

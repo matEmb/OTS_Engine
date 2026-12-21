@@ -1616,9 +1616,10 @@ struct Kill {
 	uint32_t target;
 	time_t time;
 	bool unavenged;
+	double weight; // share of one unjustified kill
 
-	Kill(uint32_t _target, time_t _time, bool _unavenged) :
-		target(_target), time(_time), unavenged(_unavenged) { }
+	Kill(uint32_t _target, time_t _time, bool _unavenged, double _weight = 1.0) :
+		target(_target), time(_time), unavenged(_unavenged), weight(_weight) { }
 };
 
 struct IntervalInfo {
@@ -1746,6 +1747,9 @@ struct CombatDamage {
 	int32_t lifeLeech = 0;
 	int32_t lifeLeechChance = 0;
 	int32_t healingLink = 0;
+
+	// Player behind the damage when the attacking creature no longer exists.
+	uint32_t pvpOwnerGuid = 0;
 
 	std::string instantSpellName;
 	std::string runeSpellName;

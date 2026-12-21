@@ -1,0 +1,81 @@
+# PvP Rules
+
+This document describes how the server decides who may harm, block, or support
+whom, and what that costs them. Rule numbers (`R-xx`) and scenario numbers
+(`T-xx`) in the code refer to `SPEC.md` and `scenarios.yaml`.
+`docs/pvp/IMPLEMENTATION.md` lists the function behind each rule.
+
+## Components
+
+- `AggressionGraph` stores who attacked whom and when, and finds fights.
+- `PvpEngine` holds every rule and the rest of the live state: logout and
+  protection zone blocks, white skulls, and damage dealt. It knows only player
+  GUIDs and timestamps, so it can be tested without a running server.
+- `PvpService` connects the engine to online players. It is owned by `Game` and
+  reached through `g_game().pvp()`. It reads party, guild, war, zone, and skull
+  facts, and sends blocks, skulls, and frames to the clients.
+- `ExpertPvp` parses world types and hand modes, and stores the owner and their
+  tactics on fields and walls.
+
+## Adding A Combat Path
+
+Every path by which one player can affect another must go through `PvpService`:
+
+| Action | Call |
+| --- | --- |
+| Harm a chosen target | `tryHarm(attacker, target, PvpSource::Direct)` |
+| Harm an area | `judgeHarm` for all victims, then `commit` for each, then `flush` |
+| Only check, for example before spending mana | `canHarm` |
+| Heal, buff, or cure | `trySupport`, or `canSupport` to only check |
+| Step on a field or against a wall | `stepInField`, `tryWallStep` |
+
+In Lua, call `player:trySupport(target)` before healing or buffing another
+player without a `Combat` object. It returns `false` and tells the player when
+the rules refuse the action.
+
+Judge all victims of an area before recording any hit. Otherwise, the first
+victim can change the verdict on the next one.
+
+## World Types
+
+| `worldType` | Rules |
+| --- | --- |
+| `expert-pvp` | Open PvP with hand modes, frames, and per-viewer walls |
+| `retro-pvp`, `pvp` | Open PvP with the secure switch only; on acts as yellow hand, off as red fist |
+| `no-pvp` | Optional PvP; only guild wars and arenas allow fighting |
+| `pvp-enforced` | Hardcore PvP without unjustified kills |
+| `retro-pvp-enforced` | Hardcore PvP with the retro client controls |
+
+Players and walls block everyone's path outside `expert-pvp`.
+
+## Interpretations
+
+The specification leaves these points open. The code settles them as follows:
+
+- **Kill shares (R-83):** up to `pvpMaxFullParticipants` damage dealers split one
+  kill by damage. More of them split that many kills, with at most one kill each.
+  `splitKillByDamage` contains the whole rule.
+- **Walking in aggression (R-59):** two players who are both in aggression cannot
+  walk through each other, whatever their hand modes (`bothInFight`).
+- **Field looks (R-24):** players' walls and fields look active or harmless per
+  viewer. A red-fist field looks harmless until its owner and the viewer fight.
+- **Damage over time:** ticks are not judged again and do not extend a fight. They
+  count toward kill shares.
+- **Walls:** a wall is drawn according to the owner's tactics at the time of
+  casting.
+
+## Configuration
+
+`config.lua.dist` documents the keys `pvpDamagePercent`, `pvpAssistWeight`,
+`pvpMaxFullParticipants`, `pvpSupportRule`, `pvpFramesEnabled`, and
+`pvpFieldHurtsCaster`. The existing skull, kill threshold, and block duration keys
+still apply.
+
+Unjustified kills are stored in `player_kills`. The `weight` column, added by
+database version 60, holds the player's share of the kill.
+
+## Tests
+
+`tests/unit/players/components/pvp_engine_test.cpp` contains one test per
+scenario of `scenarios.yaml` (`T01_...` for T-01) and one per rule without a
+scenario (`R05_...`). Add a test there when you change a rule.

@@ -25,6 +25,7 @@
 #include "creatures/players/storages/storages.hpp"
 #include "creatures/players/components/player_forge_history.hpp"
 #include "creatures/players/components/pvp/expert_pvp.hpp"
+#include "creatures/players/components/pvp/pvp_service.hpp"
 #include "server/network/protocol/protocolgame.hpp"
 #include "enums/account_errors.hpp"
 #include "enums/account_group_type.hpp"
@@ -1041,7 +1042,7 @@ void Player::setParty(std::shared_ptr<Party> newParty) {
 	}
 
 	m_party = std::move(newParty);
-	ExpertPvp::refreshAllVisibleSituationMarks();
+	g_game().pvp().onRelationsChanged(static_self_cast<Player>());
 }
 
 std::shared_ptr<Party> Player::getParty() const {
@@ -1454,16 +1455,8 @@ bool Player::canWalkthrough(const std::shared_ptr<Creature> &creature, bool appl
 		}
 
 		if (!legacyWalkthroughZone && ExpertPvp::isEnabled()) {
-			const auto relation = ExpertPvp::classifyRelation(player, getPlayer());
-			const auto decision = ExpertPvp::canWalkThrough(relation.facts);
-			if (decision.handled) {
-				// Do not open PvP pressure against a walker who is protected by level.
-				const bool walkerAttackable = getLevel() > static_cast<uint32_t>(g_configManager().getNumber(PROTECTION_LEVEL));
-				if (applySideEffects && walkerAttackable) {
-					ExpertPvp::applyWalkthroughSideEffects(decision, relation.facts);
-				}
-				return decision.canWalkThrough;
-			}
+			auto &pvp = g_game().pvp();
+			return applySideEffects ? !pvp.tryBlockStep(player, getPlayer()) : !pvp.blocksStep(player, getPlayer());
 		}
 
 		if (!legacyWalkthroughZone) {
@@ -1516,13 +1509,8 @@ bool Player::canWalkthroughEx(const std::shared_ptr<Creature> &creature) const {
 		const auto &playerTile = player->getTile();
 		const bool legacyWalkthroughZone = playerTile && (playerTile->hasFlag(TILESTATE_NOPVPZONE) || playerTile->hasFlag(TILESTATE_PROTECTIONZONE) || player->getLevel() <= static_cast<uint32_t>(g_configManager().getNumber(PROTECTION_LEVEL)) || g_game().getWorldType() == WORLD_TYPE_NO_PVP);
 		if (playerTile && !legacyWalkthroughZone && ExpertPvp::isEnabled()) {
-			const auto relation = ExpertPvp::classifyRelation(player, getPlayer());
-			const auto decision = ExpertPvp::canWalkThrough(relation.facts);
-			if (decision.handled) {
-				return decision.canWalkThrough;
-			}
+			return !g_game().pvp().blocksStep(player, std::const_pointer_cast<Player>(getPlayer()));
 		}
-
 		return legacyWalkthroughZone;
 	} else if (npc) {
 		const auto &tile = npc->getTile();
@@ -4253,7 +4241,7 @@ void Player::death(const std::shared_ptr<Creature> &lastHitCreature) {
 		sendReLoginWindow(unfairFightReduction);
 		sendBlessStatus();
 		lastLogout = getTimeNow();
-		if (getSkull() == SKULL_BLACK) {
+		if (deathPenaltyFor(getSkull()).crippledRespawn) {
 			health = 40;
 			mana = 0;
 		} else {
@@ -4466,67 +4454,26 @@ std::shared_ptr<Item> Player::getCorpse(const std::shared_ptr<Creature> &lastHit
 	return corpse;
 }
 
-void Player::addPzLockTicks() {
+void Player::applyPvpBlocks(int64_t logoutBlockMs, bool pzBlocked) {
 	if (hasFlag(PlayerFlags_t::NotGainInFight)) {
 		return;
 	}
 
-	const auto duration = static_cast<uint32_t>(g_configManager().getNumber(PZ_LOCKED));
-	const auto expiresAt = OTSYS_TIME() + duration;
-	if (pzLockOnlyUntil >= expiresAt) {
-		return;
+	if (logoutBlockMs > 0) {
+		// An existing condition only gets longer, never shorter.
+		addCondition(Condition::createCondition(CONDITIONID_DEFAULT, CONDITION_INFIGHT, static_cast<int32_t>(std::min<int64_t>(logoutBlockMs, std::numeric_limits<int32_t>::max()))));
 	}
-
-	pzLockOnlyUntil = expiresAt;
-	pzLocked = true;
-	sendIcons();
-	if (pzLockEventId != 0) {
-		g_dispatcher().stopEvent(pzLockEventId);
+	if (pzLocked != pzBlocked) {
+		pzLocked = pzBlocked;
+		sendIcons();
 	}
-
-	const auto &task = createPlayerTask(
-		duration,
-		[playerId = getID()] {
-			const auto &player = g_game().getPlayerByID(playerId);
-			if (!player) {
-				return;
-			}
-
-			player->pzLockEventId = 0;
-			if (player->hasCondition(CONDITION_INFIGHT) || player->pzLockOnlyUntil > OTSYS_TIME()) {
-				return;
-			}
-
-			player->pzLockOnlyUntil = 0;
-			if (player->pzLocked) {
-				player->pzLocked = false;
-				player->sendIcons();
-			}
-			// A pz lock without CONDITION_INFIGHT (e.g. Expert PvP Red Fist blocking) never reaches
-			// onEndCondition, so end the PvP situation here as that path does. Clear before the skull
-			// update: viewers' skulls (yellow) are derived from the attacked set.
-			player->clearAttacked();
-			player->sendOpenPvpSituations();
-			if (player->getSkull() != SKULL_RED && player->getSkull() != SKULL_BLACK) {
-				player->setSkull(SKULL_NONE);
-			}
-		},
-		__FUNCTION__
-	);
-	pzLockEventId = g_dispatcher().scheduleEvent(task);
 }
 
-void Player::addInFightTicks(bool pzlock /*= false*/) {
+void Player::addInFightTicks() {
 	wheel().checkAbilities();
 
 	if (hasFlag(PlayerFlags_t::NotGainInFight)) {
 		return;
-	}
-
-	if (pzlock) {
-		pzLockOnlyUntil = 0;
-		pzLocked = true;
-		sendIcons();
 	}
 
 	updateImbuementTrackerStats();
@@ -6443,19 +6390,7 @@ void Player::onEndCondition(ConditionType_t type) {
 	const auto &conditionFight = getCondition(CONDITION_INFIGHT);
 	if (type == CONDITION_INFIGHT && !conditionFight) {
 		onIdleStatus();
-		const bool hasPzLockOnly = pzLockOnlyUntil > OTSYS_TIME();
-		if (hasPzLockOnly) {
-			pzLocked = true;
-		} else {
-			pzLockOnlyUntil = 0;
-			pzLocked = false;
-		}
-		clearAttacked();
-		sendOpenPvpSituations();
-
-		if (!hasPzLockOnly && getSkull() != SKULL_RED && getSkull() != SKULL_BLACK) {
-			setSkull(SKULL_NONE);
-		}
+		pzLocked = g_game().pvp().isPzBlocked(guid);
 	}
 
 	if (type == CONDITION_OUTFIT && wasMounted) {
@@ -6517,45 +6452,13 @@ void Player::onAttackedCreature(const std::shared_ptr<Creature> &target) {
 		return;
 	}
 
-	const auto &targetPlayer = target->getPlayer();
-	if (targetPlayer && !ExpertPvp::isEnabled() && !isPartner(targetPlayer) && !isGuildMate(targetPlayer)) {
-		if (!pzLocked && g_game().getWorldType() == WORLD_TYPE_PVP_ENFORCED) {
-			pzLocked = true;
-			sendIcons();
-		}
-
-		if (getSkull() == SKULL_NONE && getSkullClient(targetPlayer) == SKULL_YELLOW) {
-			addAttacked(targetPlayer);
-			targetPlayer->sendCreatureSkull(static_self_cast<Player>());
-		} else if (!targetPlayer->hasAttacked(static_self_cast<Player>())) {
-			if (!pzLocked) {
-				pzLocked = true;
-				sendIcons();
-			}
-
-			if (!Combat::isInPvpZone(static_self_cast<Player>(), targetPlayer) && !isInWar(targetPlayer)) {
-				addAttacked(targetPlayer);
-
-				if (targetPlayer->getSkull() == SKULL_NONE && getSkull() == SKULL_NONE && !targetPlayer->hasKilled(static_self_cast<Player>())) {
-					setSkull(SKULL_WHITE);
-				}
-
-				if (getSkull() == SKULL_NONE) {
-					targetPlayer->sendCreatureSkull(static_self_cast<Player>());
-				}
-			}
-		}
-	}
-
 	addInFightTicks();
-	sendOpenPvpSituations();
 }
 
 void Player::onAttacked() {
 	Creature::onAttacked();
 
 	addInFightTicks();
-	sendOpenPvpSituations();
 }
 
 void Player::onIdleStatus() {
@@ -6622,36 +6525,6 @@ void Player::onTargetCreatureGainHealth(const std::shared_ptr<Creature> &target,
 			m_party->updatePlayerTicks(static_self_cast<Player>(), points);
 		}
 	}
-}
-
-bool Player::onKilledPlayer(const std::shared_ptr<Player> &target, bool lastHit) {
-	bool unjustified = false;
-	if (target->getZoneType() == ZONE_PVP) {
-		target->setDropLoot(false);
-		target->setSkillLoss(false);
-	} else if (!hasFlag(PlayerFlags_t::NotGainInFight) && !isPartner(target)) {
-		if (!Combat::isInPvpZone(getPlayer(), target) && hasAttacked(target) && !target->hasAttacked(getPlayer()) && !isGuildMate(target) && target != getPlayer()) {
-			if (target->hasKilled(getPlayer())) {
-				for (auto &kill : target->unjustifiedKills) {
-					if (kill.target == getGUID() && kill.unavenged) {
-						kill.unavenged = false;
-						removeAttacked(target);
-						break;
-					}
-				}
-			} else if (target->getSkull() == SKULL_NONE && !isInWar(target)) {
-				unjustified = true;
-				addUnjustifiedDead(target);
-			}
-
-			if (lastHit && hasCondition(CONDITION_INFIGHT)) {
-				pzLocked = true;
-				const auto &condition = Condition::createCondition(CONDITIONID_DEFAULT, CONDITION_INFIGHT, g_configManager().getNumber(WHITE_SKULL_TIME), 0);
-				addCondition(condition);
-			}
-		}
-	}
-	return unjustified;
 }
 
 void Player::addHuntingTaskKill(const std::shared_ptr<MonsterType> &mType) {
@@ -7007,13 +6880,7 @@ bool Player::canLogout() {
 		return true;
 	}
 
-	return !isPzLocked() && !hasCondition(CONDITION_INFIGHT);
-}
-
-bool Player::hasKilled(const std::shared_ptr<Player> &player) const {
-	return std::ranges::any_of(unjustifiedKills, [&](const auto &kill) {
-		return kill.target == player->getGUID() && (getTimeNow() - kill.time) < g_configManager().getNumber(ORANGE_SKULL_DURATION) * 24 * 60 * 60 && kill.unavenged;
-	});
+	return !isPzLocked() && !hasCondition(CONDITION_INFIGHT) && !g_game().pvp().isLogoutBlocked(guid);
 }
 
 size_t Player::getMaxDepotItems() const {
@@ -7153,31 +7020,14 @@ Skulls_t Player::getSkull() const {
 }
 
 Skulls_t Player::getSkullClient(const std::shared_ptr<Creature> &creature) {
-	if (!creature || g_game().getWorldType() != WORLD_TYPE_PVP) {
+	if (!creature) {
 		return SKULL_NONE;
 	}
-
-	const auto &player = creature->getPlayer();
-	if (player && player->getSkull() == SKULL_NONE) {
-		if (player.get() == this) {
-			if (std::ranges::any_of(unjustifiedKills, [&](const auto &kill) {
-					return kill.unavenged && (getTimeNow() - kill.time) < g_configManager().getNumber(ORANGE_SKULL_DURATION) * 24 * 60 * 60;
-				})) {
-				return SKULL_ORANGE;
-			}
-		}
-
-		if (player->hasKilled(getPlayer())) {
-			return SKULL_ORANGE;
-		}
-
-		if (player->hasAttacked(getPlayer())) {
-			return SKULL_YELLOW;
-		}
-
-		if (m_party && m_party == player->m_party) {
-			return SKULL_GREEN;
-		}
+	if (const auto &player = creature->getPlayer()) {
+		return g_game().pvp().skullFor(getPlayer(), player);
+	}
+	if (g_game().getWorldType() != WORLD_TYPE_PVP) {
+		return SKULL_NONE;
 	}
 	return Creature::getSkullClient(creature);
 }
@@ -7223,7 +7073,7 @@ Player::SkullTimeInfo Player::computeSkullTimeFromLastKill() const {
 
 		if (lastKillTime > 0) {
 			const int64_t now = getTimeNow();
-			const int64_t duration = static_cast<int64_t>(g_configManager().getNumber(getSkull() == SKULL_RED ? RED_SKULL_DURATION : BLACK_SKULL_DURATION)) * 24 * 60 * 60;
+			const int64_t duration = PvpKills::skullDurationMs(getSkull(), g_game().pvp().getRules()) / 1000;
 			ticks = std::max<int64_t>(0, duration - (now - lastKillTime));
 		}
 	}
@@ -7241,94 +7091,36 @@ bool Player::hasAttacked(const std::shared_ptr<Player> &attacked) const {
 		return false;
 	}
 
-	return attackedSet.contains(attacked->guid);
+	return g_game().pvp().hasAttacked(guid, attacked->guid);
 }
 
-const phmap::flat_hash_set<uint32_t> &Player::getAttackedPlayerGuids() const {
-	return attackedSet;
+void Player::syncWhiteSkull(bool active) {
+	if (skull == SKULL_NONE || skull == SKULL_WHITE) {
+		skull = active ? SKULL_WHITE : SKULL_NONE;
+	}
 }
 
-const phmap::flat_hash_set<uint32_t> &Player::getAttackerPlayerGuids() const {
-	return attackerSet;
-}
-
-void Player::addAttacked(const std::shared_ptr<Player> &attacked) {
-	if (hasFlag(PlayerFlags_t::NotGainInFight) || !attacked || attacked == getPlayer()) {
+void Player::addUnjustifiedKill(const std::shared_ptr<Player> &victim, double weight, bool dealtDamage) {
+	if (hasFlag(PlayerFlags_t::NotGainInFight) || !victim) {
 		return;
 	}
 
-	const auto [iterator, inserted] = attackedSet.emplace(attacked->guid);
-	(void)iterator;
-	if (inserted) {
-		(void)attacked->attackerSet.emplace(guid);
-	}
-}
-
-void Player::removeAttacked(const std::shared_ptr<Player> &attacked) {
-	if (!attacked || attacked == getPlayer()) {
-		return;
-	}
-
-	if (attackedSet.erase(attacked->guid) == 0) {
-		return;
-	}
-
-	(void)attacked->attackerSet.erase(guid);
-	if (ExpertPvp::isEnabled()) {
-		ExpertPvp::refreshVisibleSituationMarks(static_self_cast<Player>(), attacked);
-	}
-}
-
-void Player::clearAttacked() {
-	const bool shouldRefreshExpertMarks = ExpertPvp::isEnabled() && !attackedSet.empty();
-	for (const auto attackedGuid : attackedSet) {
-		if (const auto &attacked = g_game().getPlayerByGUID(attackedGuid)) {
-			(void)attacked->attackerSet.erase(guid);
-		}
-	}
-	attackedSet.clear();
-	if (shouldRefreshExpertMarks) {
-		ExpertPvp::refreshAllVisibleSituationMarks();
-	}
-}
-
-void Player::addUnjustifiedDead(const std::shared_ptr<Player> &attacked) {
-	if (hasFlag(PlayerFlags_t::NotGainInFight) || attacked == getPlayer() || g_game().getWorldType() == WORLD_TYPE_PVP_ENFORCED) {
-		return;
-	}
-
-	sendTextMessage(MESSAGE_EVENT_ADVANCE, "Warning! The murder of " + attacked->getName() + " was not justified.");
+	sendTextMessage(MESSAGE_EVENT_ADVANCE, fmt::format("Warning! {} of {} was not justified.", dealtDamage ? "The murder" : "Your part in the murder", victim->getName()));
 
 	const auto killTime = time(nullptr);
-	unjustifiedKills.emplace_back(attacked->getGUID(), killTime, true);
+	unjustifiedKills.emplace_back(victim->getGUID(), killTime, true, weight);
 	updateLastKillTimeCache(killTime);
 
-	uint8_t dayKills = 0;
-	uint8_t weekKills = 0;
-	uint8_t monthKills = 0;
-
-	for (const auto &kill : unjustifiedKills) {
-		const auto diff = time(nullptr) - kill.time;
-		if (diff <= 4 * 60 * 60) {
-			dayKills += 1;
-		}
-		if (diff <= 7 * 24 * 60 * 60) {
-			weekKills += 1;
-		}
-		if (diff <= 30 * 24 * 60 * 60) {
-			monthKills += 1;
-		}
-	}
-
-	if (getSkull() != SKULL_BLACK) {
-		if (dayKills >= 2 * g_configManager().getNumber(DAY_KILLS_TO_RED) || weekKills >= 2 * g_configManager().getNumber(WEEK_KILLS_TO_RED) || monthKills >= 2 * g_configManager().getNumber(MONTH_KILLS_TO_RED)) {
-			setSkull(SKULL_BLACK);
-			// start black skull time
-			skullTicks = static_cast<int64_t>(g_configManager().getNumber(BLACK_SKULL_DURATION)) * 24 * 60 * 60;
-		} else if (dayKills >= g_configManager().getNumber(DAY_KILLS_TO_RED) || weekKills >= g_configManager().getNumber(WEEK_KILLS_TO_RED) || monthKills >= g_configManager().getNumber(MONTH_KILLS_TO_RED)) {
-			setSkull(SKULL_RED);
-			// reset red skull time
-			skullTicks = static_cast<int64_t>(g_configManager().getNumber(RED_SKULL_DURATION)) * 24 * 60 * 60;
+	const auto newSkull = PvpKills::skullAfterKill(unjustifiedKills, skull, OTSYS_TIME(), g_game().pvp().getRules());
+	if (newSkull == SKULL_RED || newSkull == SKULL_BLACK) {
+		// Every new unjustified share restarts the full duration.
+		skullTicks = PvpKills::skullDurationMs(newSkull, g_game().pvp().getRules()) / 1000; // R-34, R-35
+		if (newSkull != skull) {
+			setSkull(newSkull);
+			if (newSkull == SKULL_BLACK && getPvpMode() == PVP_MODE_RED_FIST) {
+				// The server takes a black-skulled player out of red fist, which also switches secure mode on.
+				g_game().pvp().requestTactics(static_self_cast<Player>(), PVP_MODE_RED_FIST, false);
+			}
 		}
 	}
 
@@ -7355,8 +7147,11 @@ void Player::checkSkullTicks(int64_t ticks) {
 		skullTicks = newTicks;
 	}
 
-	if ((skull == SKULL_RED || skull == SKULL_BLACK) && skullTicks < 1 && !hasCondition(CONDITION_INFIGHT)) {
+	if ((skull == SKULL_RED || skull == SKULL_BLACK) && skullTicks < 1) {
 		setSkull(SKULL_NONE);
+		// A white skull that is still running becomes visible again.
+		g_game().pvp().refreshPlayer(static_self_cast<Player>());
+		sendUnjustifiedPoints();
 	}
 }
 
@@ -7904,22 +7699,7 @@ void Player::setBedItem(std::shared_ptr<BedItem> b) {
 
 void Player::sendUnjustifiedPoints() const {
 	if (client) {
-		double dayKills = 0;
-		double weekKills = 0;
-		double monthKills = 0;
-
-		for (const auto &kill : unjustifiedKills) {
-			const auto diff = time(nullptr) - kill.time;
-			if (diff <= 24 * 60 * 60) {
-				dayKills += 1;
-			}
-			if (diff <= 7 * 24 * 60 * 60) {
-				weekKills += 1;
-			}
-			if (diff <= 30 * 24 * 60 * 60) {
-				monthKills += 1;
-			}
-		}
+		const auto [dayKills, weekKills, monthKills] = PvpKills::tally(unjustifiedKills, OTSYS_TIME());
 
 		const bool isRedOrBlack = getSkull() == SKULL_RED || getSkull() == SKULL_BLACK;
 
@@ -7933,9 +7713,9 @@ void Player::sendUnjustifiedPoints() const {
 		const uint8_t dayProgress = static_cast<uint8_t>(std::min(dayProgressRaw, 100.0));
 		const uint8_t weekProgress = static_cast<uint8_t>(std::min(weekProgressRaw, 100.0));
 		const uint8_t monthProgress = static_cast<uint8_t>(std::min(monthProgressRaw, 100.0));
-		const uint8_t dayLeft = static_cast<uint8_t>(std::min(dayMax > 0 ? std::max(dayMax - dayKills, 0.0) : 0.0, 255.0));
-		const uint8_t weekLeft = static_cast<uint8_t>(std::min(weekMax > 0 ? std::max(weekMax - weekKills, 0.0) : 0.0, 255.0));
-		const uint8_t monthLeft = static_cast<uint8_t>(std::min(monthMax > 0 ? std::max(monthMax - monthKills, 0.0) : 0.0, 255.0));
+		const uint8_t dayLeft = static_cast<uint8_t>(std::min(dayMax > 0 ? std::ceil(std::max(dayMax - dayKills, 0.0)) : 0.0, 255.0));
+		const uint8_t weekLeft = static_cast<uint8_t>(std::min(weekMax > 0 ? std::ceil(std::max(weekMax - weekKills, 0.0)) : 0.0, 255.0));
+		const uint8_t monthLeft = static_cast<uint8_t>(std::min(monthMax > 0 ? std::ceil(std::max(monthMax - monthKills, 0.0)) : 0.0, 255.0));
 		const auto info = computeSkullTimeFromLastKill();
 		client->sendUnjustifiedPoints(dayProgress, dayLeft, weekProgress, weekLeft, monthProgress, monthLeft, info.remainingDays);
 	}
@@ -7943,7 +7723,7 @@ void Player::sendUnjustifiedPoints() const {
 
 void Player::sendOpenPvpSituations() {
 	if (client) {
-		client->sendOpenPvpSituations(static_cast<uint8_t>(std::min(attackedSet.size(), static_cast<size_t>(std::numeric_limits<uint8_t>::max()))));
+		client->sendOpenPvpSituations(static_cast<uint8_t>(std::min<size_t>(g_game().pvp().countOpponents(guid), std::numeric_limits<uint8_t>::max())));
 	}
 }
 
@@ -9376,7 +9156,7 @@ void Player::setGuild(const std::shared_ptr<Guild> &newGuild) {
 		const auto &rank = newGuild->getRankByLevel(1);
 		if (!rank) {
 			if (oldGuild != guild) {
-				ExpertPvp::refreshAllVisibleSituationMarks();
+				g_game().pvp().onRelationsChanged(static_self_cast<Player>());
 			}
 			return;
 		}
@@ -9387,7 +9167,7 @@ void Player::setGuild(const std::shared_ptr<Guild> &newGuild) {
 	}
 
 	if (oldGuild != guild) {
-		ExpertPvp::refreshAllVisibleSituationMarks();
+		g_game().pvp().onRelationsChanged(static_self_cast<Player>());
 	}
 }
 

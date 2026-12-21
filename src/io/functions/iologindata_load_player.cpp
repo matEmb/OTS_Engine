@@ -26,6 +26,7 @@
 #include "creatures/players/imbuements/imbuements.hpp"
 #include "items/containers/rewards/reward.hpp"
 #include "items/containers/rewards/rewardchest.hpp"
+#include "creatures/players/components/pvp/pvp_service.hpp"
 #include "creatures/players/player.hpp"
 #include "utils/tools.hpp"
 #include "io/player_storage_repository.hpp"
@@ -389,18 +390,27 @@ void IOLoginDataLoad::loadPlayerKills(const std::shared_ptr<Player> &player, DBR
 
 	Database &db = Database::getInstance();
 	std::ostringstream query;
-	query << "SELECT `player_id`, `time`, `target`, `unavenged` FROM `player_kills` WHERE `player_id` = " << player->getGUID();
+	query << "SELECT `player_id`, `time`, `target`, `unavenged`, `weight` FROM `player_kills` WHERE `player_id` = " << player->getGUID();
 	if ((result = db.storeQuery(query.str()))) {
 		int64_t lastKillTime = 0;
 		const int64_t fragTime = g_configManager().getNumber(FRAG_TIME);
 		do {
 			auto killTime = result->getNumber<time_t>("time");
 			if ((time(nullptr) - killTime) <= fragTime) {
-				(void)player->unjustifiedKills.emplace_back(result->getNumber<uint32_t>("target"), killTime, result->getNumber<bool>("unavenged"));
+				(void)player->unjustifiedKills.emplace_back(result->getNumber<uint32_t>("target"), killTime, result->getNumber<bool>("unavenged"), result->getNumber<double>("weight"));
 				lastKillTime = std::max<int64_t>(lastKillTime, killTime);
 			}
 		} while (result->next());
 		player->updateLastKillTimeCache(lastKillTime);
+
+		// A field, summon or condition can finish a victim after its owner has logged out.
+		if (lastKillTime > player->lastLogout && player->lastLogout != 0) {
+			const auto skull = PvpKills::skullAfterKill(player->unjustifiedKills, player->skull, OTSYS_TIME(), g_game().pvp().getRules());
+			if (skull != player->skull && (skull == SKULL_RED || skull == SKULL_BLACK)) {
+				player->skull = skull;
+				player->skullTicks = PvpKills::skullDurationMs(skull, g_game().pvp().getRules()) / 1000;
+			}
+		}
 	}
 }
 

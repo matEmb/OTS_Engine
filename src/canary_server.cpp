@@ -337,12 +337,12 @@ void CanaryServer::setWorldType() {
 		g_game().setWorldType(WORLD_TYPE_PVP);
 	} else if (worldType == "no-pvp") {
 		g_game().setWorldType(WORLD_TYPE_NO_PVP);
-	} else if (worldType == "pvp-enforced") {
+	} else if (worldType == "pvp-enforced" || worldType == "retro-pvp-enforced") {
 		g_game().setWorldType(WORLD_TYPE_PVP_ENFORCED);
 	} else {
 		throw FailedToInitializeCanary(
 			fmt::format(
-				"Unknown world type: {}, valid world types are: expert-pvp, retro-pvp, pvp, no-pvp and pvp-enforced",
+				"Unknown world type: {}, valid world types are: expert-pvp, retro-pvp, pvp, no-pvp, pvp-enforced and retro-pvp-enforced",
 				g_configManager().getString(WORLD_TYPE)
 			)
 		);

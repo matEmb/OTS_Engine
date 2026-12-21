@@ -13,7 +13,7 @@
 #include "creatures/combat/combat.hpp"
 #include "creatures/combat/condition.hpp"
 #include "creatures/players/player.hpp"
-#include "creatures/players/components/pvp/expert_pvp.hpp"
+#include "creatures/players/components/pvp/pvp_service.hpp"
 #include "creatures/players/components/wheel/wheel_definitions.hpp"
 #include "enums/account_group_type.hpp"
 #include "enums/account_type.hpp"
@@ -58,21 +58,26 @@ namespace {
 		variant.pos = Spells::getCasterPosition(player, direction);
 	}
 
-	ReturnValue getExpertPvpRuneTargetReturnValue(const std::shared_ptr<Player> &player, const std::shared_ptr<Creature> &target) {
-		const auto relation = ExpertPvp::classifyRelation(player, target);
-		const auto decision = ExpertPvp::evaluateCombatAction(ExpertPvpActionKind::RuneTarget, relation.facts);
-		if (!decision.handled || decision.allowed) {
-			return RETURNVALUE_NOERROR;
-		}
-		return target->getPlayer() ? RETURNVALUE_YOUMAYNOTATTACKTHISPLAYER : RETURNVALUE_YOUMAYNOTATTACKTHISCREATURE;
-	}
-
-	bool shouldApplyLegacySpellPzLock(const std::shared_ptr<Player> &player, const std::shared_ptr<Creature> &target) {
-		if (!player || !ExpertPvp::isEnabled()) {
+	/// Checks a targeted spell before mana or a rune is spent, and tells the player why it is refused.
+	[[nodiscard]] bool checkPvpTarget(const std::shared_ptr<Player> &player, const std::shared_ptr<Creature> &target, bool aggressive) {
+		if (!target || target == player) {
 			return true;
 		}
 
-		return !target || !Combat::isPlayerCombat(target);
+		if (aggressive) {
+			const auto ret = g_game().pvp().canHarm(player, target, PvpSource::Direct);
+			if (ret == RETURNVALUE_NOERROR) {
+				return true;
+			}
+			player->sendCancelMessage(ret);
+		} else {
+			if (g_game().pvp().canSupport(player, target)) {
+				return true;
+			}
+			player->sendCancelMessage(PvpService::supportRefusedMessage);
+		}
+		g_game().addMagicEffect(player->getPosition(), CONST_ME_POFF);
+		return false;
 	}
 }
 
@@ -515,11 +520,6 @@ bool Spell::playerSpellCheck(const std::shared_ptr<Player> &player) const {
 		return false;
 	}
 
-	if (aggressive && (range < 1 || (range > 0 && !player->getAttackedCreature())) && player->getSkull() == SKULL_BLACK) {
-		player->sendCancelMessage(RETURNVALUE_NOTPOSSIBLE);
-		return false;
-	}
-
 	if (aggressive && player->hasCondition(CONDITION_PACIFIED)) {
 		player->sendCancelMessage(RETURNVALUE_YOUAREEXHAUSTED);
 		g_game().addMagicEffect(player->getPosition(), CONST_ME_POFF);
@@ -713,24 +713,7 @@ bool Spell::playerRuneSpellCheck(const std::shared_ptr<Player> &player, const Po
 		return false;
 	}
 
-	if (aggressive && needTarget && topVisibleCreature) {
-		if (ExpertPvp::isEnabled() && Combat::isPlayerCombat(topVisibleCreature)) {
-			const auto expertPvpRet = getExpertPvpRuneTargetReturnValue(player, topVisibleCreature);
-			if (expertPvpRet != RETURNVALUE_NOERROR) {
-				player->sendCancelMessage(expertPvpRet);
-				g_game().addMagicEffect(player->getPosition(), CONST_ME_POFF);
-				return false;
-			}
-		} else if (player->hasSecureMode()) {
-			const auto &targetPlayer = topVisibleCreature->getPlayer();
-			if (targetPlayer && targetPlayer != player && player->getSkullClient(targetPlayer) == SKULL_NONE && !Combat::isInPvpZone(player, targetPlayer)) {
-				player->sendCancelMessage(RETURNVALUE_TURNSECUREMODETOATTACKUNMARKEDPLAYERS);
-				g_game().addMagicEffect(player->getPosition(), CONST_ME_POFF);
-				return false;
-			}
-		}
-	}
-	return true;
+	return !needTarget || checkPvpTarget(player, topVisibleCreature, aggressive);
 }
 
 // Wheel of destiny - Get:
@@ -1186,7 +1169,6 @@ bool InstantSpell::playerCastInstant(const std::shared_ptr<Player> &player, std:
 	LuaVariant var;
 	var.instantName = getName();
 	std::shared_ptr<Player> playerTarget = nullptr;
-	std::shared_ptr<Creature> pzLockTarget = nullptr;
 
 	if (selfTarget) {
 		var.type = VARIANT_NUMBER;
@@ -1239,8 +1221,10 @@ bool InstantSpell::playerCastInstant(const std::shared_ptr<Player> &player, std:
 			}
 
 			var.type = VARIANT_NUMBER;
+			if (!checkPvpTarget(player, target, getAggressive())) {
+				return false;
+			}
 			var.number = target->getID();
-			pzLockTarget = target;
 		} else {
 			var.type = VARIANT_POSITION;
 			var.pos = Spells::getCasterPosition(player, player->getDirection());
@@ -1289,8 +1273,8 @@ bool InstantSpell::playerCastInstant(const std::shared_ptr<Player> &player, std:
 	}
 
 	auto worldType = g_game().getWorldType();
-	if (pzLocked && (worldType == WORLD_TYPE_PVP || worldType == WORLD_TYPE_PVP_ENFORCED) && shouldApplyLegacySpellPzLock(player, pzLockTarget)) {
-		player->addInFightTicks(true);
+	if (pzLocked && (worldType == WORLD_TYPE_PVP || worldType == WORLD_TYPE_PVP_ENFORCED)) {
+		player->addInFightTicks();
 		player->updateLastAggressiveAction();
 	}
 
@@ -1520,7 +1504,6 @@ bool RuneSpell::executeUse(const std::shared_ptr<Player> &player, const std::sha
 
 	LuaVariant var;
 	var.runeName = getName();
-	std::shared_ptr<Creature> pzLockTarget = nullptr;
 
 	if (needTarget) {
 		var.type = VARIANT_NUMBER;
@@ -1531,13 +1514,11 @@ bool RuneSpell::executeUse(const std::shared_ptr<Player> &player, const std::sha
 				const auto &visibleCreature = toTile->getBottomVisibleCreature(player);
 				if (visibleCreature) {
 					var.number = visibleCreature->getID();
-					pzLockTarget = visibleCreature;
 				}
 			}
 		} else {
 			const auto &targetCreature = target->getCreature();
 			var.number = targetCreature->getID();
-			pzLockTarget = targetCreature;
 		}
 	} else {
 		var.type = VARIANT_POSITION;
@@ -1556,8 +1537,8 @@ bool RuneSpell::executeUse(const std::shared_ptr<Player> &player, const std::sha
 	}
 
 	auto worldType = g_game().getWorldType();
-	if (pzLocked && (worldType == WORLD_TYPE_PVP || worldType == WORLD_TYPE_PVP_ENFORCED) && shouldApplyLegacySpellPzLock(player, pzLockTarget)) {
-		player->addInFightTicks(true);
+	if (pzLocked && (worldType == WORLD_TYPE_PVP || worldType == WORLD_TYPE_PVP_ENFORCED)) {
+		player->addInFightTicks();
 		player->updateLastAggressiveAction();
 	}
 

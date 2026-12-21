@@ -900,8 +900,9 @@ public:
 	int32_t getPartyMantra() const;
 	void updatePartyMantra() const;
 
-	void addPzLockTicks();
-	void addInFightTicks(bool pzlock = false);
+	void addInFightTicks();
+	/// Mirrors the blocks decided by the PvP engine.
+	void applyPvpBlocks(int64_t logoutBlockMs, bool pzBlocked);
 
 	uint64_t getGainedExperience(const std::shared_ptr<Creature> &attacker) const override;
 
@@ -915,7 +916,6 @@ public:
 	void onAttacked() override;
 	void onAttackedCreatureDrainHealth(const std::shared_ptr<Creature> &target, int32_t points) override;
 	void onTargetCreatureGainHealth(const std::shared_ptr<Creature> &target, int32_t points) override;
-	bool onKilledPlayer(const std::shared_ptr<Player> &target, bool lastHit) override;
 	bool onKilledMonster(const std::shared_ptr<Monster> &target) override;
 	void onGainExperience(uint64_t gainExp, const std::shared_ptr<Creature> &target) override;
 	void onGainSharedExperience(uint64_t gainExp, const std::shared_ptr<Creature> &target);
@@ -935,12 +935,10 @@ public:
 	void setSkullTicks(int64_t ticks);
 
 	bool hasAttacked(const std::shared_ptr<Player> &attacked) const;
-	[[nodiscard]] const phmap::flat_hash_set<uint32_t> &getAttackedPlayerGuids() const;
-	[[nodiscard]] const phmap::flat_hash_set<uint32_t> &getAttackerPlayerGuids() const;
-	void addAttacked(const std::shared_ptr<Player> &attacked);
-	void removeAttacked(const std::shared_ptr<Player> &attacked);
-	void clearAttacked();
-	void addUnjustifiedDead(const std::shared_ptr<Player> &attacked);
+	/// Adds a share of one unjustified kill and updates the red or black skull.
+	void addUnjustifiedKill(const std::shared_ptr<Player> &victim, double weight, bool dealtDamage);
+	/// Shows or removes the white skull. Never touches a red or black skull.
+	void syncWhiteSkull(bool active);
 	void sendCreatureEmblem(const std::shared_ptr<Creature> &creature) const;
 	void sendCreatureSkull(const std::shared_ptr<Creature> &creature) const;
 	void checkSkullTicks(int64_t ticks);
@@ -958,8 +956,6 @@ public:
 	void setFamiliarLooktype(uint16_t familiarLooktype);
 
 	bool canLogout();
-
-	bool hasKilled(const std::shared_ptr<Player> &player) const;
 
 	size_t getMaxDepotItems() const;
 
@@ -1675,9 +1671,6 @@ private:
 	 */
 	void healFromHarmony(uint8_t charges = 1);
 
-	phmap::flat_hash_set<uint32_t> attackedSet {};
-	phmap::flat_hash_set<uint32_t> attackerSet {};
-
 	std::map<uint8_t, OpenContainer> openContainers;
 	std::map<uint32_t, std::shared_ptr<DepotLocker>> depotLockerMap;
 	std::map<uint32_t, std::shared_ptr<DepotChest>> depotChests;
@@ -1879,8 +1872,7 @@ private:
 	bool wasMounted = false;
 	bool ghostMode = false;
 	bool pzLocked = false;
-	int64_t pzLockOnlyUntil = 0;
-	uint64_t pzLockEventId = 0;
+
 	bool isConnecting = false;
 	bool addAttackSkillPoint = false;
 	bool inventoryAbilities[CONST_SLOT_LAST + 1] = {};
@@ -1968,6 +1960,7 @@ private:
 	friend class PlayerAttachedEffects;
 	friend class PlayerStorage;
 	friend class PlayerForgeHistory;
+	friend class PvpService;
 
 	PlayerWheel m_wheelPlayer;
 	PlayerPvp m_pvpPlayer;

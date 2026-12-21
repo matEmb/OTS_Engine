@@ -15,6 +15,7 @@
 #include "creatures/creature.hpp"
 #include "creatures/interactions/chat.hpp"
 #include "creatures/monsters/monsters.hpp"
+#include "creatures/players/components/pvp/pvp_service.hpp"
 #include "creatures/players/livestream/livestream.hpp"
 #include "creatures/players/player.hpp"
 #include "creatures/players/vocations/vocation.hpp"
@@ -163,6 +164,7 @@ void PlayerFunctions::init(lua_State* L) {
 
 	Lua::registerMethod(L, "Player", "getKills", PlayerFunctions::luaPlayerGetKills);
 	Lua::registerMethod(L, "Player", "setKills", PlayerFunctions::luaPlayerSetKills);
+	Lua::registerMethod(L, "Player", "trySupport", PlayerFunctions::luaPlayerTrySupport);
 
 	Lua::registerMethod(L, "Player", "getReward", PlayerFunctions::luaPlayerGetReward);
 	Lua::registerMethod(L, "Player", "removeReward", PlayerFunctions::luaPlayerRemoveReward);
@@ -1181,13 +1183,15 @@ int PlayerFunctions::luaPlayerGetKills(lua_State* L) {
 	lua_createtable(L, player->unjustifiedKills.size(), 0);
 	int idx = 0;
 	for (const auto &kill : player->unjustifiedKills) {
-		lua_createtable(L, 3, 0);
+		lua_createtable(L, 4, 0);
 		lua_pushnumber(L, kill.target);
 		lua_rawseti(L, -2, 1);
 		lua_pushnumber(L, kill.time);
 		lua_rawseti(L, -2, 2);
 		Lua::pushBoolean(L, kill.unavenged);
 		lua_rawseti(L, -2, 3);
+		lua_pushnumber(L, kill.weight);
+		lua_rawseti(L, -2, 4);
 		lua_rawseti(L, -2, ++idx);
 	}
 
@@ -1212,13 +1216,38 @@ int PlayerFunctions::luaPlayerSetKills(lua_State* L) {
 		lua_rawgeti(L, -1, 1); // push target
 		lua_rawgeti(L, -2, 2); // push time
 		lua_rawgeti(L, -3, 3); // push unavenged
-		newKills.emplace_back(luaL_checknumber(L, -3), luaL_checknumber(L, -2), Lua::getBoolean(L, -1));
-		lua_pop(L, 4);
+		lua_rawgeti(L, -4, 4); // push weight, 1 when missing
+		const auto weight = std::clamp(luaL_optnumber(L, -1, 1.0), 0.0, 1.0);
+		newKills.emplace_back(luaL_checknumber(L, -4), luaL_checknumber(L, -3), Lua::getBoolean(L, -2), weight);
+		lua_pop(L, 5);
 	}
 
 	player->unjustifiedKills = std::move(newKills);
 	player->sendUnjustifiedPoints();
 	Lua::pushBoolean(L, true);
+	return 1;
+}
+
+/***
+ * @function Player:trySupport
+ * @param target Player
+ * @return boolean|nil
+ */
+int PlayerFunctions::luaPlayerTrySupport(lua_State* L) {
+	// player:trySupport(target)
+	// Call before healing or buffing another player. Returns false and tells the player when the rules forbid it.
+	const auto &player = Lua::getUserdataShared<Player>(L, 1, "Player");
+	const auto &target = Lua::getPlayer(L, 2);
+	if (!player || !target) {
+		lua_pushnil(L);
+		return 1;
+	}
+
+	const bool allowed = g_game().pvp().trySupport(player, target);
+	if (!allowed) {
+		player->sendCancelMessage(PvpService::supportRefusedMessage);
+	}
+	Lua::pushBoolean(L, allowed);
 	return 1;
 }
 

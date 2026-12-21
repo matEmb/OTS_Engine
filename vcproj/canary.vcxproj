@@ -70,6 +70,9 @@
     <ClInclude Include="..\src\creatures\players\components\pvp\expert_pvp.hpp" />
     <ClInclude Include="..\src\creatures\players\components\pvp\expert_pvp_definitions.hpp" />
     <ClInclude Include="..\src\creatures\players\components\pvp\player_pvp.hpp" />
+    <ClInclude Include="..\src\creatures\players\components\pvp\aggression_graph.hpp" />
+    <ClInclude Include="..\src\creatures\players\components\pvp\pvp_engine.hpp" />
+    <ClInclude Include="..\src\creatures\players\components\pvp\pvp_service.hpp" />
     <ClInclude Include="..\src\creatures\players\components\wheel\player_wheel.hpp" />
     <ClInclude Include="..\src\creatures\players\components\weapon_proficiency.hpp" />
     <ClInclude Include="..\src\creatures\players\wheel\wheel_definitions.hpp" />
@@ -317,6 +320,9 @@
     <ClCompile Include="..\src\creatures\players\components\player_vip.cpp" />
     <ClCompile Include="..\src\creatures\players\components\pvp\expert_pvp.cpp" />
     <ClCompile Include="..\src\creatures\players\components\pvp\player_pvp.cpp" />
+    <ClCompile Include="..\src\creatures\players\components\pvp\aggression_graph.cpp" />
+    <ClCompile Include="..\src\creatures\players\components\pvp\pvp_engine.cpp" />
+    <ClCompile Include="..\src\creatures\players\components\pvp\pvp_service.cpp" />
     <ClCompile Include="..\src\creatures\players\components\wheel\player_wheel.cpp" />
     <ClCompile Include="..\src\creatures\players\components\weapon_proficiency.cpp" />
     <ClCompile Include="..\src\database\database.cpp" />
