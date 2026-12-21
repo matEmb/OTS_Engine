@@ -29,6 +29,11 @@ namespace {
 	[[nodiscard]] bool isAreaLike(PvpSource source) {
 		return source == PvpSource::Area || source == PvpSource::Field || source == PvpSource::Chain;
 	}
+
+	/// R-14: a field cast outside red fist never gives a PZ block.
+	[[nodiscard]] bool quietField(const PvpAction &action) {
+		return action.source == PvpSource::Field && action.mode != PVP_MODE_RED_FIST;
+	}
 }
 
 PvpRules PvpRules::preset(PvpWorld world) {
@@ -376,8 +381,9 @@ PvpDecision PvpEngine::evaluate(const PvpAction &action, int64_t now) const {
 	}
 
 	// R-12, R-13: no PZ block for self-defence, or for defending an ally in white hand or above.
+	// R-14: a field gives a PZ block only when it was cast in red fist.
 	const bool defendsAlly = action.mode != PVP_MODE_DOVE && attackedAllyOf(attacker, victim, now);
-	decision.pzBlock = !hasLiveEdge(victim, attacker, now) && !defendsAlly;
+	decision.pzBlock = !hasLiveEdge(victim, attacker, now) && !defendsAlly && !quietField(action);
 	decision.result = PvpResult::Ok;
 	return decision;
 }
@@ -420,10 +426,11 @@ void PvpEngine::record(const PvpAction &action, const PvpDecision &decision, boo
 	const auto blockUntil = now + m_rules.logoutBlockMs;
 	extendLogoutBlock(attacker, blockUntil);
 	extendLogoutBlock(victim, blockUntil);
-	if (decision.pzBlock || m_rules.world == PvpWorld::RetroOpen) {
+	const bool retroBlocks = m_rules.world == PvpWorld::RetroOpen && !quietField(action);
+	if (decision.pzBlock || retroBlocks) {
 		extendPzBlock(attacker, blockUntil);
 	}
-	if (m_rules.world == PvpWorld::RetroOpen) {
+	if (retroBlocks) {
 		extendPzBlock(victim, blockUntil);
 	}
 	if (!decision.justified) {
@@ -480,9 +487,9 @@ void PvpEngine::recordDamage(uint32_t attacker, uint32_t victim, uint32_t amount
 	}
 }
 
-void PvpEngine::castField(uint32_t caster, int64_t now) {
-	// R-14: in every mode, even if nobody is hit. On an Optional world fields cannot hurt players.
-	if (m_rules.world == PvpWorld::Optional) {
+void PvpEngine::castField(uint32_t caster, PvpMode_t mode, int64_t now) {
+	// R-14: only a field cast in red fist, even if nobody is hit. On an Optional world fields cannot hurt players.
+	if (m_rules.world == PvpWorld::Optional || mode != PVP_MODE_RED_FIST) {
 		return;
 	}
 	extendPzBlock(caster, now + m_rules.logoutBlockMs);

@@ -1750,6 +1750,9 @@ struct CombatDamage {
 
 	// Player behind the damage when the attacking creature no longer exists.
 	uint32_t pvpOwnerGuid = 0;
+	// A damage-over-time tick (fields, bombs, burning, poison). Unlike origin, it survives the
+	// health-change event pass, which resets origin; such ticks never get Wheel of Destiny bonuses.
+	bool overTime = false;
 
 	std::string instantSpellName;
 	std::string runeSpellName;
@@ -1757,7 +1760,7 @@ struct CombatDamage {
 	CombatDamage() = default;
 
 	bool isEmpty() const {
-		return primary.type == COMBAT_NONE && primary.value == 0 && secondary.type == COMBAT_NONE && secondary.value == 0 && origin == ORIGIN_NONE && critical == false && affected == 1 && extension == false && exString.empty() && fatal == false && criticalDamage == 0 && criticalChance == 0 && damageMultiplier == 0 && damageReductionMultiplier == 0 && healingMultiplier == 0 && manaLeech == 0 && manaLeechChance == 0 && lifeLeech == 0 && lifeLeechChance == 0 && healingLink == 0 && instantSpellName.empty() && runeSpellName.empty();
+		return primary.type == COMBAT_NONE && primary.value == 0 && secondary.type == COMBAT_NONE && secondary.value == 0 && origin == ORIGIN_NONE && critical == false && affected == 1 && extension == false && exString.empty() && fatal == false && criticalDamage == 0 && criticalChance == 0 && damageMultiplier == 0 && damageReductionMultiplier == 0 && healingMultiplier == 0 && manaLeech == 0 && manaLeechChance == 0 && lifeLeech == 0 && lifeLeechChance == 0 && healingLink == 0 && !overTime && instantSpellName.empty() && runeSpellName.empty();
 	}
 };
 

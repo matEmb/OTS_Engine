@@ -2,7 +2,7 @@
 
 Version 1.1 · 2026-12-21 · Source of truth for the PvP implementation. Test scenarios live in `scenarios.yaml`; the task brief is `docs/pvp/IMPLEMENTATION.md` maps every rule to its code.
 
-**Changes in 1.1** (the spec now matches the server): R-24 field and wall looks; R-59 fighters do not pass each other; chain spells and debuffs placed in `tryHarm` (R-17, R-74); R-39 orange wording fixed to match R-33; R-83 share split spelled out; R-67 own fields hurt the caster on every world; damage-over-time ticks (Edge cases); Config table uses the real `config.lua` keys.
+**Changes in 1.1** (the spec now matches the server): R-24 field and wall looks; R-59 fighters do not pass each other; chain spells and debuffs placed in `tryHarm` (R-17, R-74); R-39 orange wording fixed to match R-33; R-83 share split spelled out; R-67 own fields hurt the caster on every world; R-14 only red-fist fields give a PZ block, and a new field hits players already on its tiles; R-80 flat damage bonuses; damage-over-time ticks (Edge cases); Config table uses the real `config.lua` keys.
 
 This spec defines Open PvP combat for implementation: who may harm whom, how aggression is recorded, which skulls and frames each viewer sees, and how kills are judged. Rules carry IDs (R-xx) so code and tests can cite them. Where the project rule differs from retail Tibia, a **Retail note** says so and a config flag picks the behaviour.
 
@@ -111,7 +111,7 @@ function tryHarm(att: Player, vic: Player, src: Source): Result {
 
 **R-13 No PZ block for the defender.** A defender in dove or white hand mode who only fights back gets a logout block but no PZ block. In yellow hand or red fist, attacking anyone who did not attack you or your party/guild gives a PZ block, even when justified.
 
-**R-14 Field runes.** Casting a field rune that can damage players gives the caster a 60 s PZ block at creation, even if nobody is hit.
+**R-14 Field runes.** Casting a field rune that can damage players in red fist gives the caster a 60 s PZ block at creation, even if nobody is hit. A field cast in any other mode never gives a PZ block: not when cast, and not when it hurts a player (R-12 does not apply to it); its hits still give the logout block (R-11). A new field hits every player already standing on its tiles, the caster included (R-67), as if they had stepped on it.
 
 **R-15 Killers.** A player who lands an unjustified kill gets logout and PZ block for 15 min. Any offensive action in the final minute extends it.
 
@@ -321,7 +321,7 @@ function trySupport(s: Player, t: Player, act: SupportAction): Result {
 
 A death is judged once, at the moment of death, from the edges into the victim over the last 5 minutes. Each participant whose edge was unjustified receives a share of one unjustified kill; shares feed the red and black bars.
 
-**R-80 Damage.** Player-on-player damage is 50% of the PvE value. Against a black-skulled victim it is 100%.
+**R-80 Damage.** Player-on-player damage is 50% of the PvE value. Against a black-skulled victim it is 100%. Wheel of Destiny bonuses apply only to the player's own hits, and the flat damage bonus is scaled the same way. Fields and bombs (every damage-over-time tick: field, burn, poison, energy), including those that hurt their own caster, and summons never get Wheel bonuses. A player's own field hurts them at 100%.
 
 **R-81 Participants.** Everyone with an edge into the victim in the last 5 min: damage dealers, blockers, debuffers, and helpers of an attacker (R-73). Monsters and environment are ignored.
 
@@ -430,7 +430,7 @@ Sixty-nine scenarios cover the rules above; each lists the rules it proves. R-24
 | T-27 | A in red fist casts fire field, then switches to dove; A and B not in aggression | B steps on field | B damaged (field keeps red fist). Aggression opened, unjustified: A white skull, PZ block | R-17, R-65 |
 | T-28 | A and B already fighting (edge `B -> A`); A in dove casts fire field | B steps on field | B damaged. Edge `A -> B` added, justified | R-17, R-66 |
 | T-29 | A (secure off) hits unmarked B directly, then casts a field; A disconnects while logout-blocked | B dies on the field within 60 s of A's last hit | Unjustified kill charged to A. B sees orange on A | R-66, R-85 |
-| T-30 | A casts a field rune, no one in range | — | A PZ block 60 s | R-14 |
+| T-30 | A casts a field rune, no one in range | — | In red fist: A PZ block 60 s. In any other mode: no PZ block | R-14 |
 | T-31 | A in white hand, secure off, summons a creature; A and B not in aggression | Summon stands next to B | Summon ignores B. After A hits B directly, the summon attacks B and its hits refresh `A -> B` | R-17, R-68 |
 | T-32 | A has a summon; B secure off | B attacks A's summon directly | Edge `B -> A`. B white skull | R-69 |
 

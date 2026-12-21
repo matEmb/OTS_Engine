@@ -322,7 +322,8 @@ groups:
     given: A casts a field rune, no one in range
     when:
     then:
-    - A PZ block 60 s
+    - In red fist, A PZ block 60 s
+    - In any other mode, no PZ block
     rules:
     - R-14
   - id: T-31

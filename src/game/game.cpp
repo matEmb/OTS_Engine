@@ -8384,6 +8384,12 @@ void Game::applyWheelOfDestinyEffectsToDamage(CombatDamage &damage, const std::s
 	if (damage.primary.value == 0 && damage.secondary.value == 0) {
 		return;
 	}
+	// Wheel bonuses belong to the player's own hits. Damage over time, which includes every field and
+	// bomb tick (own ones too), gets none. Summons get none either: their attacker is the summon, so
+	// attackerPlayer is null. Check overTime, not origin: the health-change event pass resets origin.
+	if (damage.overTime) {
+		return;
+	}
 
 	if (damage.damageMultiplier > 0) {
 		damage.primary.value += (damage.primary.value * (damage.damageMultiplier)) / 100.;
@@ -8391,9 +8397,11 @@ void Game::applyWheelOfDestinyEffectsToDamage(CombatDamage &damage, const std::s
 	}
 
 	if (attackerPlayer) {
-		damage.primary.value -= attackerPlayer->wheel().getStat(WheelStat_t::DAMAGE);
+		// Against another player the flat bonus is scaled like the rest of the hit (pvpDamagePercent).
+		const auto flatBonus = attackerPlayer->wheel().getStat(WheelStat_t::DAMAGE) * pvp().damagePercent(attackerPlayer, damage.pvpOwnerGuid, target) / 100;
+		damage.primary.value -= flatBonus;
 		if (damage.secondary.value != 0) {
-			damage.secondary.value -= attackerPlayer->wheel().getStat(WheelStat_t::DAMAGE);
+			damage.secondary.value -= flatBonus;
 		}
 		if (damage.instantSpellName == "Ice Burst" || damage.instantSpellName == "Terra Burst") {
 			int32_t damageBonus = attackerPlayer->wheel().checkTwinBurstByTarget(target);
@@ -8849,7 +8857,7 @@ bool Game::combatChangeHealth(const std::shared_ptr<Creature> &attacker, const s
 		);
 
 		if (attackerPlayer) {
-			if (!damage.extension && damage.origin != ORIGIN_CONDITION) {
+			if (!damage.extension && damage.origin != ORIGIN_CONDITION && !damage.overTime) {
 				applyCharmRune(targetMonster, attackerPlayer, target, realDamage);
 				applyLifeLeech(attackerPlayer, targetMonster, target, damage, realDamage);
 				applyManaLeech(attackerPlayer, targetMonster, target, damage, realDamage);

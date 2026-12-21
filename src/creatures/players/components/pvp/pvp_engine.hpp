@@ -195,8 +195,8 @@ public:
 	/// Judges every victim before recording anything, so one victim cannot change the next one's result.
 	std::vector<PvpDecision> tryHarmArea(const PvpAction &action, const std::vector<uint32_t> &victims, int64_t now);
 	void recordDamage(uint32_t attacker, uint32_t victim, uint32_t amount, int64_t now);
-	/// R-14: casting a field that can damage players.
-	void castField(uint32_t caster, int64_t now);
+	/// R-14: casting a field that can damage players; only red fist gives a PZ block.
+	void castField(uint32_t caster, PvpMode_t mode, int64_t now);
 
 	[[nodiscard]] bool canSupport(uint32_t helper, uint32_t target, int64_t now) const;
 	bool trySupport(uint32_t helper, uint32_t target, int64_t now);

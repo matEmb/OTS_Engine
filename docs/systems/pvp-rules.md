@@ -59,8 +59,11 @@ The specification leaves these points open. The code settles them as follows:
   walk through each other, whatever their hand modes (`bothInFight`).
 - **Field looks (R-24):** players' walls and fields look active or harmless per
   viewer. A red-fist field looks harmless until its owner and the viewer fight.
+- **Field PZ blocks (R-14):** only a field cast in red fist gives a PZ block, at
+  casting and on its hits. A new field hits players already on its tiles.
 - **Damage over time:** ticks are not judged again and do not extend a fight. They
-  count toward kill shares.
+  count toward kill shares and never get Wheel of Destiny bonuses (R-80). Summon
+  hits get none either, because their attacker is the summon, not the player.
 - **Walls:** a wall is drawn according to the owner's tactics at the time of
   casting.
 

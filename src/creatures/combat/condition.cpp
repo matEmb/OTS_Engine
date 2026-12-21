@@ -2006,6 +2006,7 @@ bool ConditionDamage::doDamage(const std::shared_ptr<Creature> &creature, int32_
 
 	CombatDamage damage;
 	damage.origin = ORIGIN_CONDITION;
+	damage.overTime = true;
 	damage.primary.value = healthChange;
 	damage.primary.type = Combat::ConditionToDamageType(conditionType);
 

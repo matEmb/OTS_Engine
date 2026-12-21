@@ -1166,6 +1166,17 @@ void Combat::combatTileEffects(const CreatureVector &spectators, const std::shar
 		ReturnValue ret = g_game().internalAddItem(tile, item);
 		if (ret == RETURNVALUE_NOERROR) {
 			item->startDecaying();
+			// A damaging field also hits everyone already standing on its tile, the caster included.
+			// The field items only register a step-in event, so nothing else does this.
+			const auto &field = item->getMagicField();
+			if (field && Item::items[item->getID()].conditionDamage) {
+				if (const auto* creatures = tile->getCreatures()) {
+					const CreatureVector standing = *creatures; // a hit can kill and remove a creature
+					for (const auto &creature : standing) {
+						field->onStepInField(creature);
+					}
+				}
+			}
 		}
 	}
 

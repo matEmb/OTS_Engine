@@ -33,7 +33,7 @@ and `pvp_service_test.cpp`.
 | R-10 | `PvpEngine::evaluate` (zone, login protection, allies, Optional world); level protection in `PvpService` |
 | R-11 | `PvpEngine::record` → `extendLogoutBlock` for both players |
 | R-12, R-13 | `PvpEngine::evaluate` (`pzBlock`), applied in `record` |
-| R-14 | `PvpEngine::castField`, called from `Combat` when a damaging field is created |
+| R-14 | `PvpEngine::castField` (red fist only), called from `Combat::combatTileEffects` when a damaging field is created, which also hits the players already on the tile; `quietField` in `PvpEngine::evaluate` and `record` keeps other fields' hits free of PZ blocks |
 | R-15 | `PvpEngine::judgeDeath` (killer blocks and white skull) |
 | R-16, R-17 | `PvpEngine::evaluate`, branch per `PvpSource` |
 | R-20 | `PvpEngine::sweep` and `record` mark players dirty; `PvpService::flush` redraws |
@@ -49,7 +49,7 @@ and `pvp_service_test.cpp`.
 | R-34, R-35, R-84 | `PvpKills::tally`, `skullAfterKill`, `skullDurationMs`; applied in `Player::addUnjustifiedKill` |
 | R-36, R-39, R-40 | `PvpEngine::viewerSkull`, `globalSkull` |
 | R-45 | `PvpEngine::evaluate` (`RefuseBlackSkull`) |
-| R-46, R-80 | `PvpEngine::damagePercentAgainst`; `PvpEngine::resolveTactics` |
+| R-46, R-80 | `PvpEngine::damagePercentAgainst`; `PvpEngine::resolveTactics`; `Game::applyWheelOfDestinyEffectsToDamage` (flat bonus scaled; no Wheel bonus for `ORIGIN_CONDITION` or summons) |
 | R-47, R-86 | `deathPenaltyFor`; applied in `Player` death handling |
 | R-50..R-54 | `PvpEngine::modeAllows`, `resolveTactics` |
 | R-55 | `PvpEngine::tryHarmArea`; `Combat` area path (`judgeHarm` for every victim, then `commit`) |

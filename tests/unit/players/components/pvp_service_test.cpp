@@ -227,11 +227,15 @@ TEST_F(PvpServiceTest, LeavingRedFistKeepsSecureOff) {
 	EXPECT_TRUE(player->hasSecureMode());
 }
 
-TEST_F(PvpServiceTest, FieldCastGivesPzBlockInEveryMode) {
-	const auto caster = addPlayer(1, PVP_MODE_DOVE);
-	pvp.castField(caster);
-	EXPECT_TRUE(pvp.isPzBlocked(1)); // R-14, T-30
-	EXPECT_FALSE(pvp.isLogoutBlocked(1));
+TEST_F(PvpServiceTest, FieldCastGivesPzBlockOnlyInRedFist) {
+	const auto dove = addPlayer(1, PVP_MODE_DOVE);
+	pvp.castField(dove);
+	EXPECT_FALSE(pvp.isPzBlocked(1)); // R-14, T-30
+
+	const auto redFist = addPlayer(2, PVP_MODE_RED_FIST);
+	pvp.castField(redFist);
+	EXPECT_TRUE(pvp.isPzBlocked(2));
+	EXPECT_FALSE(pvp.isLogoutBlocked(2));
 }
 
 TEST_F(PvpServiceTest, BlackSkullCannotKeepRedFist) {

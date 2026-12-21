@@ -554,7 +554,7 @@ TEST_F(PvpScenarioTest, T28_DoveFieldHitsPlayerAlreadyFighting) {
 TEST_F(PvpScenarioTest, T29_FieldKillIsChargedToOfflineOwner) {
 	playT56();
 	const auto field = action(A, B, PvpSource::Field);
-	engine.castField(A, now);
+	engine.castField(A, field.mode, now);
 	// A disconnects; the field acts on the stored snapshot.
 	now += 30 * second;
 
@@ -565,11 +565,37 @@ TEST_F(PvpScenarioTest, T29_FieldKillIsChargedToOfflineOwner) {
 	EXPECT_EQ(SKULL_ORANGE, engine.viewerSkull(B, A, now));
 }
 
-TEST_F(PvpScenarioTest, T30_FieldCastGivesPzBlockInEveryMode) {
-	engine.castField(A, now);
+TEST_F(PvpScenarioTest, T30_FieldCastGivesPzBlockOnlyInRedFist) {
+	for (const auto mode : { PVP_MODE_DOVE, PVP_MODE_WHITE_HAND, PVP_MODE_YELLOW_HAND }) {
+		engine.castField(A, mode, now);
+		EXPECT_FALSE(engine.isPzBlocked(A, now)) << static_cast<int>(mode);
+	}
+
+	engine.castField(A, PVP_MODE_RED_FIST, now);
 	EXPECT_TRUE(engine.isPzBlocked(A, now + minute - 1));
 	EXPECT_FALSE(engine.isPzBlocked(A, now + minute));
 	EXPECT_FALSE(engine.inAggression(A, now));
+}
+
+TEST_F(PvpScenarioTest, R14_FieldHitGivesPzBlockOnlyInRedFist) {
+	// A opens the pair with a direct attack, then B walks into A's dove field.
+	setSecure(A, false);
+	ASSERT_EQ(PvpResult::Ok, hit(A, B).result);
+	advance(minute - second);
+	ASSERT_FALSE(engine.isPzBlocked(A, now + 2 * second));
+
+	select(A, PVP_MODE_DOVE);
+	const auto doveField = engine.tryHarm(action(A, B, PvpSource::Field), now);
+	ASSERT_EQ(PvpResult::Ok, doveField.result);
+	EXPECT_FALSE(doveField.pzBlock);
+	EXPECT_TRUE(engine.isLogoutBlocked(A, now + 2 * second));
+	EXPECT_FALSE(engine.isPzBlocked(A, now + 2 * second));
+
+	select(A, PVP_MODE_RED_FIST);
+	const auto redField = engine.tryHarm(action(A, B, PvpSource::Field), now);
+	ASSERT_EQ(PvpResult::Ok, redField.result);
+	EXPECT_TRUE(redField.pzBlock);
+	EXPECT_TRUE(engine.isPzBlocked(A, now + 2 * second));
 }
 
 TEST_F(PvpScenarioTest, T31_SummonAttacksOnlyAfterOwnerOpensThePair) {

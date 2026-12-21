@@ -342,7 +342,7 @@ void PvpService::castField(const std::shared_ptr<Creature> &caster) {
 	if (!owner || ignoresPvp(owner)) {
 		return;
 	}
-	m_engine.castField(owner->getGUID(), OTSYS_TIME());
+	m_engine.castField(owner->getGUID(), tacticsOf(owner).mode, OTSYS_TIME());
 	flush();
 }
 
