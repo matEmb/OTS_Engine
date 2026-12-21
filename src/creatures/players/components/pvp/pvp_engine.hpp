@@ -83,7 +83,7 @@ struct PvpRules {
 	PvpSupportRule supportRule = PvpSupportRule::SameSide;
 	bool expertModes = true;
 	bool frames = true;
-	bool fieldHurtsCaster = false;
+	bool fieldHurtsCaster = true; // R-67
 
 	[[nodiscard]] static PvpRules preset(PvpWorld world);
 	[[nodiscard]] bool isHardcore() const;

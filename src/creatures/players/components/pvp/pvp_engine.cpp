@@ -36,7 +36,6 @@ PvpRules PvpRules::preset(PvpWorld world) {
 	rules.world = world;
 	rules.expertModes = world == PvpWorld::Open;
 	rules.frames = world == PvpWorld::Open || world == PvpWorld::Optional || world == PvpWorld::Hardcore;
-	rules.fieldHurtsCaster = world == PvpWorld::Hardcore || world == PvpWorld::RetroHardcore;
 	return rules;
 }
 

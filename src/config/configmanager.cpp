@@ -136,7 +136,7 @@ bool ConfigManager::load() {
 	loadBoolConfig(L, PREY_ENABLED, "preySystemEnabled", true);
 	loadBoolConfig(L, PREY_FREE_THIRD_SLOT, "preyFreeThirdSlot", false);
 	loadBoolConfig(L, PUSH_WHEN_ATTACKING, "pushWhenAttacking", false);
-	loadBoolConfig(L, PVP_FIELD_HURTS_CASTER, "pvpFieldHurtsCaster", false);
+	loadBoolConfig(L, PVP_FIELD_HURTS_CASTER, "pvpFieldHurtsCaster", true);
 	loadBoolConfig(L, PVP_FRAMES_ENABLED, "pvpFramesEnabled", true);
 	loadBoolConfig(L, RATE_USE_STAGES, "rateUseStages", false);
 	loadBoolConfig(L, REFUND_BEGINNING_WEAPON_MANA, "refundBeginningWeaponMana", false);

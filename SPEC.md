@@ -2,7 +2,7 @@
 
 Version 1.1 · 2026-12-21 · Source of truth for the PvP implementation. Test scenarios live in `scenarios.yaml`; the task brief is `docs/pvp/IMPLEMENTATION.md` maps every rule to its code.
 
-**Changes in 1.1** (the spec now matches the server): R-24 field and wall looks; R-59 fighters do not pass each other; chain spells and debuffs placed in `tryHarm` (R-17, R-74); R-39 orange wording fixed to match R-33; R-83 share split spelled out; damage-over-time ticks (Edge cases); Config table uses the real `config.lua` keys.
+**Changes in 1.1** (the spec now matches the server): R-24 field and wall looks; R-59 fighters do not pass each other; chain spells and debuffs placed in `tryHarm` (R-17, R-74); R-39 orange wording fixed to match R-33; R-83 share split spelled out; R-67 own fields hurt the caster on every world; damage-over-time ticks (Edge cases); Config table uses the real `config.lua` keys.
 
 This spec defines Open PvP combat for implementation: who may harm whom, how aggression is recorded, which skulls and frames each viewer sees, and how kills are judged. Rules carry IDs (R-xx) so code and tests can cite them. Where the project rule differs from retail Tibia, a **Retail note** says so and a config flag picks the behaviour.
 
@@ -270,7 +270,7 @@ A block is an offensive action with zero damage, so a red-fist player who is wal
 
 **R-66** A field cast in red fist damages every player who steps on it outside the owner's party and guild, opens aggression with them, and can cause an unjustified kill even after the owner logs out. A field cast in any other mode damages only players already in aggression with its owner (R-17). The snapshot also applies the black-skull limit (R-45).
 
-**R-67** The caster takes no damage from their own field on Open and Optional worlds. Config `fieldHurtsCaster` turns this on (Hardcore).
+**R-67** The caster takes damage from their own field on every world type, like any other player standing in it. It is not a PvP action: no edge, block or skull results. Config `fieldHurtsCaster` (default true) can turn this off, except on Hardcore worlds.
 
 ### Summons
 
@@ -374,7 +374,7 @@ Spec names on the left; the `config.lua` key that sets each value in brackets.
 | `supportRule` (`pvpSupportRule`) | `SAME_SIDE` (`"same-side"`) | R-70; also `"any-aggression"`, `"retail"` |
 | `expertModeEnabled` (from `worldType`) | true | True only on `OPEN`; false = classic secure switch only (R-58) |
 | `framesEnabled` (`pvpFramesEnabled`) | true | Always false on Retro worlds |
-| `fieldHurtsCaster` (`pvpFieldHurtsCaster`) | false | Always true on Hardcore |
+| `fieldHurtsCaster` (`pvpFieldHurtsCaster`) | true | R-67; always true on Hardcore |
 
 Hardcore preset: no skulls, no unjustified points, expert mode fixed to red fist, secure off. Optional preset: only war enemies can be harmed. Retro Open: expert mode and frames off, everyone in a fight gets a PZ block.
 

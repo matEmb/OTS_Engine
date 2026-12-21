@@ -118,7 +118,11 @@ TEST_F(PvpServiceTest, OwnFieldAndWorldFieldAreNotPlayerAttacks) {
 	const auto owner = addPlayer(1, PVP_MODE_RED_FIST);
 	const auto ownField = ExpertPvp::makeFieldContext(1, PVP_MODE_RED_FIST, false, ITEM_FIREFIELD_PVP_FULL, true);
 
-	EXPECT_EQ(PvpFieldHit::Ignored, pvp.stepInField(ownField, owner));
+	// R-67: the owner's own field hurts them, but it is no player attack: nothing is recorded.
+	EXPECT_EQ(PvpFieldHit::Damaged, pvp.stepInField(ownField, owner));
+	EXPECT_FALSE(pvp.hasAttacked(1, 1));
+	EXPECT_FALSE(pvp.isLogoutBlocked(1));
+	EXPECT_EQ(SKULL_NONE, owner->getSkull());
 	EXPECT_EQ(PvpFieldHit::NotOwned, pvp.stepInField(ExpertFieldContext {}, owner));
 }
 

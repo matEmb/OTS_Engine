@@ -61,13 +61,13 @@ loginProtectionTime = 10 * 1000
 -- NOTE: pvpSupportRule: who may heal or buff a fighting player for free, the others become part of the fight or are
 --       refused. "same-side", "any-aggression" or "retail"
 -- NOTE: pvpFramesEnabled: coloured frames around fighting players
--- NOTE: pvpFieldHurtsCaster: a player's own fire, poison and energy fields hurt them too
+-- NOTE: pvpFieldHurtsCaster: a player's own fire, poison and energy fields hurt them too (always on in pvp-enforced worlds)
 pvpDamagePercent = 50
 pvpAssistWeight = 0.5
 pvpMaxFullParticipants = 5
 pvpSupportRule = "same-side"
 pvpFramesEnabled = true
-pvpFieldHurtsCaster = false
+pvpFieldHurtsCaster = true
 
 cleanProtectionZones = false
 

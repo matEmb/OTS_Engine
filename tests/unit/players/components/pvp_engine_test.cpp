@@ -1167,10 +1167,10 @@ TEST_F(PvpScenarioTest, R64_AreaIsJudgedPerVictimBeforeRecording) {
 	EXPECT_FALSE(engine.isLogoutBlocked(F, now));
 }
 
-TEST_F(PvpScenarioTest, R67_FieldHurtsCasterOnlyOnHardcore) {
-	EXPECT_FALSE(PvpRules::preset(PvpWorld::Open).fieldHurtsCaster);
-	EXPECT_FALSE(PvpRules::preset(PvpWorld::Optional).fieldHurtsCaster);
-	EXPECT_TRUE(PvpRules::preset(PvpWorld::Hardcore).fieldHurtsCaster);
+TEST_F(PvpScenarioTest, R67_OwnFieldHurtsCasterOnEveryWorld) {
+	for (const auto world : { PvpWorld::Optional, PvpWorld::Open, PvpWorld::Hardcore, PvpWorld::RetroOpen, PvpWorld::RetroHardcore }) {
+		EXPECT_TRUE(PvpRules::preset(world).fieldHurtsCaster);
+	}
 }
 
 TEST_F(PvpScenarioTest, R74_DebuffIsAnOffensiveAction) {

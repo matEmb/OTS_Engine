@@ -109,7 +109,8 @@ void PvpService::reloadRules() {
 	rules.monthKillsToRed = static_cast<uint32_t>(number(MONTH_KILLS_TO_RED));
 	rules.supportRule = supportRuleFromName(g_configManager().getString(PVP_SUPPORT_RULE));
 	rules.frames = rules.frames && g_configManager().getBoolean(PVP_FRAMES_ENABLED);
-	rules.fieldHurtsCaster = rules.fieldHurtsCaster || g_configManager().getBoolean(PVP_FIELD_HURTS_CASTER);
+	// R-67: on by default; only Hardcore worlds ignore a config that turns it off.
+	rules.fieldHurtsCaster = rules.isHardcore() || g_configManager().getBoolean(PVP_FIELD_HURTS_CASTER);
 	m_engine.setRules(rules);
 }
 
