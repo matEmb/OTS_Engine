@@ -1,0 +1,123 @@
+{
+  "schemaVersion": 2,
+  "id": "thais_hunt_teleports",
+  "name": "Thais Hunt Teleports",
+  "objects": [
+    {
+      "id": "thais_hunt_teleports.thais_crossroad.arrival",
+      "kind": "anchor",
+      "name": "Thais crossroad arrival",
+      "position": { "x": 32368, "y": 32215, "z": 7 }
+    },
+    {
+      "id": "thais_hunt_teleports.podzilla.arrival",
+      "kind": "anchor",
+      "name": "Podzilla arrival",
+      "position": { "x": 33844, "y": 32005, "z": 7 }
+    },
+    {
+      "id": "thais_hunt_teleports.rotten_blood.arrival",
+      "kind": "anchor",
+      "name": "Rotten Blood arrival",
+      "position": { "x": 34061, "y": 31991, "z": 13 }
+    },
+    {
+      "id": "thais_hunt_teleports.podzilla.to_thais",
+      "kind": "item",
+      "name": "Podzilla to Thais crossroad",
+      "source": {
+        "mode": "create",
+        "itemId": 1949,
+        "count": 1,
+        "placement": { "position": { "x": 33843, "y": 32005, "z": 7 } }
+      },
+      "lifecycle": "fixture",
+      "components": [
+        {
+          "type": "teleport",
+          "destination": { "object": "thais_hunt_teleports.thais_crossroad.arrival" }
+        }
+      ]
+    },
+    {
+      "id": "thais_hunt_teleports.rotten_blood.to_thais",
+      "kind": "item",
+      "name": "Rotten Blood to Thais crossroad",
+      "source": {
+        "mode": "create",
+        "itemId": 1949,
+        "count": 1,
+        "placement": { "position": { "x": 34060, "y": 31991, "z": 13 } }
+      },
+      "lifecycle": "fixture",
+      "components": [
+        {
+          "type": "teleport",
+          "destination": { "object": "thais_hunt_teleports.thais_crossroad.arrival" }
+        }
+      ]
+    },
+    {
+      "id": "thais_hunt_teleports.temple.to_podzilla",
+      "kind": "item",
+      "name": "Thais temple to Podzilla",
+      "source": {
+        "mode": "create",
+        "itemId": 1949,
+        "count": 1,
+        "placement": { "position": { "x": 32364, "y": 32242, "z": 6 } }
+      },
+      "lifecycle": "fixture",
+      "components": [
+        {
+          "type": "teleport",
+          "destination": { "object": "thais_hunt_teleports.podzilla.arrival" }
+        }
+      ]
+    },
+    {
+      "id": "thais_hunt_teleports.temple.to_rotten_blood",
+      "kind": "item",
+      "name": "Thais temple to Rotten Blood",
+      "source": {
+        "mode": "create",
+        "itemId": 1949,
+        "count": 1,
+        "placement": { "position": { "x": 32365, "y": 32242, "z": 6 } }
+      },
+      "lifecycle": "fixture",
+      "components": [
+        {
+          "type": "teleport",
+          "destination": { "object": "thais_hunt_teleports.rotten_blood.arrival" }
+        }
+      ]
+    },
+    {
+      "id": "thais_hunt_teleports.temple.podzilla_sign",
+      "kind": "item",
+      "name": "Podzilla sign",
+      "source": {
+        "mode": "create",
+        "itemId": 2017,
+        "count": 1,
+        "placement": { "position": { "x": 32364, "y": 32241, "z": 6 } }
+      },
+      "lifecycle": "fixture",
+      "attributes": { "text": "Podzilla" }
+    },
+    {
+      "id": "thais_hunt_teleports.temple.rotten_blood_sign",
+      "kind": "item",
+      "name": "Rotten Blood sign",
+      "source": {
+        "mode": "create",
+        "itemId": 2017,
+        "count": 1,
+        "placement": { "position": { "x": 32365, "y": 32241, "z": 6 } }
+      },
+      "lifecycle": "fixture",
+      "attributes": { "text": "Rotten Blood" }
+    }
+  ]
+}
