@@ -1689,7 +1689,6 @@ local itemsTable = {
 		{ itemName = "northern fishburger", clientId = 9088, buy = PRICE },
 		{ itemName = "overcooked noodles", clientId = 29416, buy = PRICE },
 		{ itemName = "pot of blackjack", clientId = 11586, buy = PRICE },
-		{ itemName = "proficiency catalyst", clientId = 51588, buy = PRICE },
 		{ itemName = "roasted dragon wings", clientId = 9081, buy = PRICE },
 		{ itemName = "roasted wyvern wings", clientId = 29408, buy = PRICE },
 		{ itemName = "rotworm stew", clientId = 9079, buy = PRICE },
