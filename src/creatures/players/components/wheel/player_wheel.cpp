@@ -1505,14 +1505,13 @@ void PlayerWheel::improveGemGrade(WheelFragmentType_t fragmentType, uint8_t pos)
 	sendOpenWheelWindow(m_player.getID());
 }
 
+// On this server every grade costs 1 gp and 1 fragment.
 std::tuple<int, int> PlayerWheel::getLesserGradeCost(uint8_t grade) const {
 	switch (grade) {
 		case 1:
-			return std::make_tuple(2000000, 5);
 		case 2:
-			return std::make_tuple(5000000, 15);
 		case 3:
-			return std::make_tuple(30000000, 30);
+			return std::make_tuple(1, 1);
 		default:
 			return {};
 	}
@@ -1521,11 +1520,9 @@ std::tuple<int, int> PlayerWheel::getLesserGradeCost(uint8_t grade) const {
 std::tuple<int, int> PlayerWheel::getGreaterGradeCost(uint8_t grade) const {
 	switch (grade) {
 		case 1:
-			return std::make_tuple(5000000, 5);
 		case 2:
-			return std::make_tuple(12000000, 15);
 		case 3:
-			return std::make_tuple(75000000, 30);
+			return std::make_tuple(1, 1);
 		default:
 			return {};
 	}
