@@ -4,6 +4,7 @@
 
 .DESCRIPTION
 	1. Scans the server: MD5 of the remote binary and of every file in the synced data folders.
+	   Also hashes the files in -BinaryFiles (default version.txt), which go with the binary.
 	2. Compares with the local files and lists what is new or changed; asks for confirmation.
 	3. Uploads only those files (psftp / SFTP) into a staging folder next to the server root.
 	4. On the server: verifies every staged file's MD5, then
@@ -11,7 +12,7 @@
 	   - backs up the old binary as <binary>.<its modification date and time>,
 	   - backs up every overwritten data file to <root>/deploy-backups/<deploy time>/<path>,
 	   - moves the new files into place (existing file permissions are kept),
-	   - starts the service again (or restarts it with -Restart when only data files changed).
+	   - starts the service again, or restarts it when only data files changed (-NoRestart skips that).
 	   If anything fails after the service was stopped, it is started again.
 	Nothing live is touched until all uploads are complete and verified. Files deleted locally are
 	never deleted on the server. Synced folders that do not exist on the server are skipped.
@@ -33,10 +34,12 @@ param(
 	[string]$RemotePath = '/ots_main/canary',
 	# Folders (relative to the repository root and the server root) to sync
 	[string[]]$SyncPaths = @('data', 'data-canary', 'data-otservbr-global'),
+	# Single files (relative to both roots) that describe the binary: synced with it, skipped by -SkipBinary
+	[string[]]$BinaryFiles = @('version.txt'),
 	[switch]$SkipBinary,
 	[switch]$SkipFiles,
-	# Restart the systemd service after deploying (see install-canary-service.sh)
-	[switch]$Restart,
+	# Do not restart the systemd service after a data-only deploy (a binary deploy always restarts it)
+	[switch]$NoRestart,
 	[string]$ServiceName = 'canary',
 	# Optional PuTTY host key fingerprint, e.g. 'SHA256:...', to skip the first-connection prompt
 	[string]$HostKey = '',
@@ -97,6 +100,15 @@ try {
 	# --- 1. Scan the server ---
 	$dirList = ($SyncPaths | ForEach-Object { ConvertTo-ShLiteral $_.Trim('/\').Replace('\', '/') }) -join ' '
 	if ($SkipFiles) { $dirList = '' }
+	$binFileRels = @()
+	if (-not $SkipBinary) {
+		foreach ($f in $BinaryFiles) {
+			$rel = $f.Trim('/\').Replace('\', '/')
+			if (-not $rel -or $rel -match '(^|/)\.\.(/|$)') { throw "Invalid -BinaryFiles entry '$f'." }
+			$binFileRels += $rel
+		}
+	}
+	$binFileList = ($binFileRels | ForEach-Object { ConvertTo-ShLiteral $_ }) -join ' '
 	$scan = @"
 set -eu
 P=$(ConvertTo-ShLiteral $RemotePath)
@@ -111,6 +123,9 @@ for d in $dirList; do
 		echo "DIR `$d"
 		find "`$d" -type f -print0 | xargs -0 -r md5sum | sed 's/^/F /'
 	fi
+done
+for f in $binFileList; do
+	if [ -f "`$f" ]; then md5sum -- "`$f" | sed 's/^/F /'; fi
 done
 "@
 	$scanFile = Join-Path $tmpDir 'scan.sh'
@@ -160,6 +175,19 @@ done
 			}
 		}
 	}
+	foreach ($rel in $binFileRels) {
+		$local = Join-Path $Source $rel.Replace('/', '\')
+		if (-not (Test-Path -LiteralPath $local -PathType Leaf)) {
+			Write-Host "    skipping '$rel': not found locally" -ForegroundColor DarkYellow
+			continue
+		}
+		$md5 = Get-Md5 $local
+		if (-not $remoteHashes.ContainsKey($rel)) {
+			$changes.Add([pscustomobject]@{ Rel = $rel; Local = $local; Md5 = $md5; Kind = 'new' })
+		} elseif ($remoteHashes[$rel] -ne $md5) {
+			$changes.Add([pscustomobject]@{ Rel = $rel; Local = $local; Md5 = $md5; Kind = 'changed' })
+		}
+	}
 
 	Write-Host "==> Plan (server root $remoteRoot)" -ForegroundColor Cyan
 	if (-not $SkipBinary) {
@@ -170,7 +198,7 @@ done
 			Write-Host "    binary   unchanged"
 		}
 	}
-	if (-not $SkipFiles) {
+	if (-not $SkipFiles -or $changes.Count -gt 0) {
 		$shown = 0
 		foreach ($c in $changes) {
 			if ($shown -ge 50) { Write-Host "    ... and $($changes.Count - 50) more"; break }
@@ -238,7 +266,7 @@ ROOT=$(ConvertTo-ShLiteral $remoteRoot)
 STAGE=$(ConvertTo-ShLiteral $stage)
 BIN=$(ConvertTo-ShLiteral $remoteBin)
 DEPLOY_BIN=$([int]$deployBinary)
-RESTART=$([int][bool]$Restart)
+RESTART=$([int](-not $NoRestart))
 SERVICE=$(ConvertTo-ShLiteral $ServiceName)
 BACKUP_DIR="`$ROOT/deploy-backups/$stamp"
 SERVICE_STOPPED=0
@@ -327,12 +355,12 @@ if [ "`$SERVICE_STOPPED" = 1 ]; then
 	start_service
 elif [ "`$RESTART" = 1 ]; then
 	if [ "`$HAS_SERVICE" = 0 ]; then
-		echo "error: service `$SERVICE is not installed (run install-canary-service.sh); cannot restart." >&2
-		exit 1
+		echo "warning: service `$SERVICE is not installed (run install-canary-service.sh); restart the server yourself." >&2
+	else
+		echo "==> Restarting service `$SERVICE (the game saves while stopping)"
+		sudo -n systemctl restart "`$SERVICE"
+		SERVICE_STARTED=1
 	fi
-	echo "==> Restarting service `$SERVICE (the game saves while stopping)"
-	sudo -n systemctl restart "`$SERVICE"
-	SERVICE_STARTED=1
 fi
 
 if [ "`$SERVICE_STARTED" = 1 ]; then
@@ -351,10 +379,10 @@ fi
 	& $plink @common -batch -m $finalizeFile $HostName
 	if ($LASTEXITCODE -ne 0) { throw 'Remote deploy step failed (see the output above).' }
 
-	if ($deployBinary -or $Restart) {
+	if ($deployBinary -or -not $NoRestart) {
 		Write-Host "==> Done. Follow the output with: journalctl -u $ServiceName -f" -ForegroundColor Green
 	} else {
-		Write-Host '==> Done. Reload or restart for script changes to take effect (or rerun with -Restart).' -ForegroundColor Green
+		Write-Host '==> Done. The service was not restarted (-NoRestart); reload or restart for script changes to take effect.' -ForegroundColor Green
 	}
 	$exitCode = 0
 }
