@@ -119,12 +119,8 @@ TalkActionResult_t Spells::playerSaySpell(const std::shared_ptr<Player> &player,
 		return TALKACTION_CONTINUE;
 	}
 
-	// Paralyzed players cannot cast spells while a step is in progress
-	if (player->walkExhausted()) {
-		player->sendCancelMessage(RETURNVALUE_YOUAREEXHAUSTED);
-		return TALKACTION_FAILED;
-	}
-
+	// Instant spells are deliberately not gated by Player::walkExhausted(): a paralyzed player
+	// may heal or haste while a step is in progress. Runes, item use and equipment stay gated.
 	std::string param;
 
 	if (instantSpell->getHasParam()) {

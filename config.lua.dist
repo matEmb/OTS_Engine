@@ -436,7 +436,8 @@ pushDistanceDelay = 1500
 pushWhenAttacking = false
 
 -- Paralyze
--- NOTE: while paralyzed, a player cannot cast spells, use items or change equipment during a step.
+-- NOTE: while paralyzed, a player cannot use runes or items or change equipment during a step;
+-- instant spells (healing, haste) can still be cast.
 -- NOTE: paralyzeWalkExhaustTolerance: milliseconds the block ends before the step finishes,
 -- to absorb network delay so the player can act as soon as the character visibly stops
 paralyzeWalkExhaustTolerance = 250
