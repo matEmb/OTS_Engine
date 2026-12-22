@@ -54,6 +54,22 @@ namespace {
 		return true;
 	}
 
+	/// Area and chain attacks wait after a floor change, a teleport or leaving a protection zone
+	/// (Creature::delayAreaAttacks); melee and single-target attacks never do. Players are told why.
+	[[nodiscard]] bool areaAttackDelayed(const std::shared_ptr<Creature> &caster, bool aggressive) {
+		if (!aggressive || !caster || !caster->areaAttacksDelayed()) {
+			return false;
+		}
+		if (const auto &player = caster->getPlayer()) {
+			if (player->hasFlag(PlayerFlags_t::IgnoreSpellCheck)) {
+				return false;
+			}
+			player->sendCancelMessage(RETURNVALUE_YOUAREEXHAUSTED);
+			g_game().addMagicEffect(player->getPosition(), CONST_ME_POFF);
+		}
+		return true;
+	}
+
 	/// Reduces each harmful component on its own, so healing and unequal components stay correct.
 	void scalePvpDamage(const std::shared_ptr<Creature> &caster, const std::shared_ptr<Creature> &target, CombatDamage &damage) {
 		const auto percent = g_game().pvp().damagePercent(caster, damage.pvpOwnerGuid, target);
@@ -1350,7 +1366,7 @@ void Combat::setupChain(const std::shared_ptr<Weapon> &weapon) {
 
 bool Combat::doCombatChain(const std::shared_ptr<Creature> &caster, const std::shared_ptr<Creature> &target, bool aggressive) const {
 	metrics::method_latency measure(__METRICS_METHOD_NAME__);
-	if (!params.chainCallback) {
+	if (!params.chainCallback || areaAttackDelayed(caster, aggressive)) {
 		return false;
 	}
 
@@ -1419,6 +1435,9 @@ bool Combat::doCombat(const std::shared_ptr<Creature> &caster, const std::shared
 bool Combat::doCombat(const std::shared_ptr<Creature> &caster, const Position &position) const {
 	if (caster != nullptr && params.chainCallback) {
 		return doCombatChain(caster, caster, params.aggressive);
+	}
+	if (area && areaAttackDelayed(caster, params.aggressive)) {
+		return false;
 	}
 
 	// area combat callback function

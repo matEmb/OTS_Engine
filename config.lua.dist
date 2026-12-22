@@ -31,6 +31,9 @@ maintainModeMessage = ""
 -- NOTE: removeBeginningWeaponAmmunition: spears, arrows, bolt have endless ammo (allows training for paladins)
 -- NOTE: refundManaOnBeginningWeapons: wand of vortex and snakebite refund mana used (allows training for mages)
 -- NOTE: loginProtectionTime in MS
+-- NOTE: stairJumpExhaustion in MS: after leaving a protection zone, changing floor or being teleported
+--       (stairs, ladders, holes, level doors), players and monsters wait this long before area spells and
+--       area runes. Melee and single-target spells and runes are never delayed.
 worldType = "expert-pvp"
 hotkeyAimbotEnabled = true
 protectionLevel = 7

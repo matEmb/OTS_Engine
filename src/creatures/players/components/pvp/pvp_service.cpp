@@ -399,7 +399,7 @@ bool PvpService::wallBlocks(const ExpertFieldContext &field, const std::shared_p
 	if (owner && Combat::isInPvpZone(owner, walker)) {
 		return true;
 	}
-	return judgeField(field, walker).decision.result == PvpResult::Ok;
+	return judgeWall(field, walker).decision.result == PvpResult::Ok;
 }
 
 bool PvpService::fieldLooksActive(const ExpertFieldContext &field, const std::shared_ptr<Player> &viewer) const {
@@ -414,16 +414,22 @@ bool PvpService::fieldLooksActive(const ExpertFieldContext &field, const std::sh
 		return true;
 	}
 
+	const auto now = OTSYS_TIME();
+	const bool fightExists = m_engine.hasLiveEdge(field.ownerGuid, viewer->getGUID(), now) || m_engine.hasLiveEdge(viewer->getGUID(), field.ownerGuid, now);
+	if (ExpertPvp::isOwnedWall(field)) {
+		// A wall that would open a new fight looks open until the fight exists, like a red-fist field.
+		return fightExists && judgeWall(field, viewer).decision.result == PvpResult::Ok;
+	}
+
 	const auto decision = judgeField(field, viewer).decision;
 	if (decision.result == PvpResult::FriendlyFire) {
-		return !ExpertPvp::isOwnedWall(field); // R-75: an ally's field hurts, an ally's wall lets through
+		return true; // R-75: an ally's field hurts
 	}
 	if (decision.result != PvpResult::Ok) {
 		return false;
 	}
 	// A red-fist field would open a new fight; it looks active only once the fight exists.
-	const auto now = OTSYS_TIME();
-	return field.ownerMode != PVP_MODE_RED_FIST || m_engine.hasLiveEdge(field.ownerGuid, viewer->getGUID(), now) || m_engine.hasLiveEdge(viewer->getGUID(), field.ownerGuid, now);
+	return field.ownerMode != PVP_MODE_RED_FIST || fightExists;
 }
 
 bool PvpService::tryWallStep(const ExpertFieldContext &field, const std::shared_ptr<Player> &walker) {
@@ -432,10 +438,18 @@ bool PvpService::tryWallStep(const ExpertFieldContext &field, const std::shared_
 	}
 	const auto owner = findPlayer(field.ownerGuid);
 	if (walker->getGUID() != field.ownerGuid && !(owner && Combat::isInPvpZone(owner, walker))) {
-		commit(judgeField(field, walker));
+		commit(judgeWall(field, walker));
 		flush();
 	}
 	return true;
+}
+
+PvpHarm PvpService::judgeWall(const ExpertFieldContext &field, const std::shared_ptr<Player> &walker) const {
+	// R-60, R-65: a wall blocks whom its owner's body would block, in the owner's mode at casting time.
+	// It opens the fight and gives the PZ block of a body block, not the quieter ones of a field (R-14).
+	PvpHarm harm { true, { field.ownerGuid, walker->getGUID(), PvpSource::Block, field.ownerMode, field.ownerSecure }, {} };
+	harm.decision = m_engine.evaluate(harm.action, OTSYS_TIME());
+	return harm;
 }
 
 PvpHarm PvpService::judgeBlock(const std::shared_ptr<Player> &blocker, const std::shared_ptr<Player> &walker) const {

@@ -2863,12 +2863,7 @@ void Player::onChangeZone(ZoneType_t zone) {
 			wasMounted = true;
 		}
 	} else {
-		int32_t ticks = g_configManager().getNumber(STAIRHOP_DELAY);
-		if (ticks > 0) {
-			if (const auto &condition = Condition::createCondition(CONDITIONID_DEFAULT, CONDITION_PACIFIED, ticks, 0)) {
-				addCondition(condition);
-			}
-		}
+		// Leaving a protection zone delays only area attacks (Creature::onCreatureMove).
 		if (wasMounted) {
 			toggleMount(true);
 			wasMounted = false;
@@ -12238,15 +12233,7 @@ void Player::onCreatureMove(const std::shared_ptr<Creature> &creature, const std
 		m_party->updateSharedExperience();
 		m_party->updatePlayerStatus(getPlayer(), oldPos, newPos);
 	}
-
-	if (teleport || oldPos.z != newPos.z) {
-		int32_t ticks = g_configManager().getNumber(STAIRHOP_DELAY);
-		if (ticks > 0) {
-			if (const auto &condition = Condition::createCondition(CONDITIONID_DEFAULT, CONDITION_PACIFIED, ticks, 0)) {
-				addCondition(condition);
-			}
-		}
-	}
+	// Floor changes and teleports delay only area attacks (Creature::onCreatureMove).
 }
 
 void Player::onEquipInventory() {

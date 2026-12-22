@@ -197,10 +197,11 @@ int CombatFunctions::luaCombatExecute(lua_State* L) {
 				return 1;
 			}
 
+			// The result reaches the spell, so a refused cast (area attack delay) costs nothing.
 			if (combat->hasArea()) {
-				combat->doCombat(creature, target->getPosition());
+				result = combat->doCombat(creature, target->getPosition());
 			} else {
-				combat->doCombat(creature, target);
+				result = combat->doCombat(creature, target);
 			}
 			break;
 		}

@@ -216,6 +216,40 @@ TEST_F(PvpServiceTest, RedFistFieldLooksHarmlessUntilTheFightStarts) {
 	EXPECT_FALSE(pvp.fieldLooksActive(redBomb, staff));
 }
 
+TEST_F(PvpServiceTest, WallBlocksWhomItsOwnersBodyWould) {
+	// A (white skull) attacks B; C made walls in several modes. C is offline, so no tile lookup is needed.
+	const auto attacker = addPlayer(1, PVP_MODE_RED_FIST);
+	const auto victim = addPlayer(2, PVP_MODE_DOVE);
+	const auto owner = addPlayer(3, PVP_MODE_YELLOW_HAND);
+	const auto yellowWall = ExpertPvp::makeFieldContext(3, PVP_MODE_YELLOW_HAND, true, ITEM_MAGICWALL, true);
+	const auto whiteWall = ExpertPvp::makeFieldContext(3, PVP_MODE_WHITE_HAND, true, ITEM_WILDGROWTH, true);
+	const auto doveWall = ExpertPvp::makeFieldContext(3, PVP_MODE_DOVE, true, ITEM_MAGICWALL, true);
+	pvp.untrackPlayer(owner);
+	ASSERT_TRUE(pvp.tryHarm(attacker, victim, PvpSource::Direct));
+	ASSERT_EQ(SKULL_WHITE, attacker->getSkull());
+
+	// The unmarked victim passes the yellow-hand wall, and nothing is recorded.
+	EXPECT_FALSE(pvp.tryWallStep(yellowWall, victim));
+	EXPECT_FALSE(pvp.hasAttacked(3, 2));
+	// White hand and dove do not block a skulled player who attacked none of the owner's allies.
+	EXPECT_FALSE(pvp.wallBlocks(whiteWall, attacker));
+	EXPECT_FALSE(pvp.wallBlocks(doveWall, attacker));
+	// The yellow-hand wall would open a new fight, so it looks open until the fight exists.
+	EXPECT_FALSE(pvp.fieldLooksActive(yellowWall, attacker));
+
+	// R-60 for walls: the skulled attacker is refused, and the owner opens the fight and gets a PZ block.
+	EXPECT_TRUE(pvp.tryWallStep(yellowWall, attacker));
+	EXPECT_TRUE(pvp.hasAttacked(3, 1));
+	EXPECT_TRUE(pvp.isPzBlocked(3));
+	EXPECT_TRUE(pvp.isLogoutBlocked(3));
+	EXPECT_TRUE(pvp.fieldLooksActive(yellowWall, attacker));
+
+	// The victim still passes, and a dove wall blocks nobody even inside a fight.
+	EXPECT_FALSE(pvp.wallBlocks(yellowWall, victim));
+	EXPECT_FALSE(pvp.fieldLooksActive(yellowWall, victim));
+	EXPECT_FALSE(pvp.wallBlocks(doveWall, attacker));
+}
+
 TEST_F(PvpServiceTest, LeavingRedFistKeepsSecureOff) {
 	const auto player = addPlayer(1, PVP_MODE_RED_FIST);
 

@@ -450,6 +450,20 @@ void Creature::onChangeZone(ZoneType_t zone) {
 	}
 }
 
+void Creature::delayAreaAttacks(int64_t durationMs) {
+	if (durationMs > 0) {
+		areaAttacksReadyAt = std::max(areaAttacksReadyAt, OTSYS_TIME() + durationMs);
+	}
+}
+
+bool Creature::areaAttacksDelayed() const {
+	return OTSYS_TIME() < areaAttacksReadyAt;
+}
+
+bool Creature::moveDelaysAreaAttacks(const Position &oldPos, ZoneType_t oldZone, const Position &newPos, ZoneType_t newZone, bool teleport) {
+	return teleport || oldPos.z != newPos.z || (oldZone == ZONE_PROTECTION && newZone != ZONE_PROTECTION);
+}
+
 void Creature::onAttackedCreatureChangeZone(ZoneType_t zone) {
 	metrics::method_latency measure(__METRICS_METHOD_NAME__);
 	if (zone == ZONE_PROTECTION) {
@@ -509,12 +523,16 @@ void Creature::checkSummonMove(const Position &newPos, bool teleportSummon) {
 
 void Creature::onCreatureMove(const std::shared_ptr<Creature> &creature, const std::shared_ptr<Tile> &newTile, const Position &newPos, const std::shared_ptr<Tile> &oldTile, const Position &oldPos, bool teleport) {
 	metrics::method_latency measure(__METRICS_METHOD_NAME__);
+	const bool selfMove = creature.get() == this;
+	if (selfMove && oldTile && newTile && moveDelaysAreaAttacks(oldPos, oldTile->getZoneType(), newPos, newTile->getZoneType(), teleport)) {
+		delayAreaAttacks(g_configManager().getNumber(STAIRHOP_DELAY));
+	}
+
 	if (hasTrackedConditionType(CONDITION_ROOTED) && hasCondition(CONDITION_ROOTED)) {
 		resetMovementState();
 		return;
 	}
 
-	const bool selfMove = creature.get() == this;
 	if (!selfMove) {
 		// Compare control-block identity without promoting weak references for every spectator movement.
 		const auto isTrackedCreature = [&creature](const std::weak_ptr<Creature> &trackedCreature) {

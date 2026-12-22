@@ -91,9 +91,10 @@ public:
 	[[nodiscard]] bool wallBlocks(const ExpertFieldContext &field, const std::shared_ptr<Player> &walker) const;
 	/**
 	 * Whether the viewer sees a player's wall or field in its active look (blocking wall, PvP field) or
-	 * in its harmless look. Own fields always look active. A field made in red fist looks harmless
-	 * until the viewer and the owner are in aggression, even though stepping on it still opens the
-	 * fight (R-17, R-65). Other fields look active exactly when they would block or hurt the viewer.
+	 * in its harmless look. Own fields always look active. A field made in red fist, and a wall that
+	 * would open a new fight, look harmless until the viewer and the owner are in aggression, even
+	 * though stepping on them still hurts or blocks and opens the fight (R-17, R-60, R-65). Other
+	 * fields look active exactly when they would hurt the viewer.
 	 */
 	[[nodiscard]] bool fieldLooksActive(const ExpertFieldContext &field, const std::shared_ptr<Player> &viewer) const;
 	/// Records the block when the wall stops the walker.
@@ -138,6 +139,7 @@ private:
 	[[nodiscard]] uint32_t guildOf(uint32_t guid) const;
 	[[nodiscard]] std::vector<uint32_t> warsOf(uint32_t guid) const;
 	[[nodiscard]] PvpHarm judgeField(const ExpertFieldContext &field, const std::shared_ptr<Creature> &creature) const;
+	[[nodiscard]] PvpHarm judgeWall(const ExpertFieldContext &field, const std::shared_ptr<Player> &walker) const;
 	[[nodiscard]] PvpHarm judgeBlock(const std::shared_ptr<Player> &blocker, const std::shared_ptr<Player> &walker) const;
 	void charge(const PvpKillShare &share, const std::shared_ptr<Player> &victim, int64_t now) const;
 	void sendAppearance(const std::shared_ptr<Player> &viewer, const std::shared_ptr<Player> &target) const;

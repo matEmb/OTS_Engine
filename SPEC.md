@@ -2,7 +2,7 @@
 
 Version 1.1 · 2026-12-21 · Source of truth for the PvP implementation. Test scenarios live in `scenarios.yaml`; the task brief is `docs/pvp/IMPLEMENTATION.md` maps every rule to its code.
 
-**Changes in 1.1** (the spec now matches the server): R-24 field and wall looks; R-59 fighters do not pass each other; chain spells and debuffs placed in `tryHarm` (R-17, R-74); R-39 orange wording fixed to match R-33; R-83 share split spelled out; R-67 own fields hurt the caster on every world; R-14 only red-fist fields give a PZ block, and a new field hits players already on its tiles; R-80 flat damage bonuses; damage-over-time ticks (Edge cases); Config table uses the real `config.lua` keys.
+**Changes in 1.1** (the spec now matches the server): R-24 field and wall looks; R-59 fighters do not pass each other; chain spells and debuffs placed in `tryHarm` (R-17, R-74); R-39 orange wording fixed to match R-33; R-83 share split spelled out; R-67 own fields hurt the caster on every world; R-14 only red-fist fields give a PZ block, and a new field hits players already on its tiles; R-80 flat damage bonuses; R-60a walls block like their owner; damage-over-time ticks (Edge cases); Config table uses the real `config.lua` keys.
 
 This spec defines Open PvP combat for implementation: who may harm whom, how aggression is recorded, which skulls and frames each viewer sees, and how kills are judged. Rules carry IDs (R-xx) so code and tests can cite them. Where the project rule differs from retail Tibia, a **Retail note** says so and a config flag picks the behaviour.
 
@@ -147,10 +147,11 @@ Frames are computed per viewer V for every visible character T, and redrawn when
 | --- | --- |
 | A monster, or the map | Always |
 | V or V's summon | Always |
-| Another player or their summon, stored mode red fist | It would hurt or block V (R-65, R-66) **and** V and the owner already have a live edge in either direction |
-| Another player or their summon, any other stored mode | It would hurt or block V |
+| Another player or their summon: a wall, any stored mode | It would block V (R-60, R-65) **and** V and the owner already have a live edge in either direction |
+| Another player or their summon: a field, stored mode red fist | It would hurt V (R-65, R-66) **and** V and the owner already have a live edge in either direction |
+| Another player or their summon: a field, any other stored mode | It would hurt V |
 
-A red-fist field or wall therefore looks harmless to a player outside the owner's fight, yet stepping on it still hurts or blocks and opens aggression (R-17); from that moment it looks active. A field of an ally that hurts through friendly fire (R-75) looks active; inside a PvP arena every field looks active; staff and level-protected players see every player's field as harmless. Looks are redrawn with frames, whenever an edge appears or dies.
+A red-fist field, and any wall that would open a new fight, therefore looks harmless to a player outside the owner's fight, yet stepping on it still hurts or blocks and opens aggression (R-17, R-60); from that moment it looks active. A field of an ally that hurts through friendly fire (R-75) looks active; inside a PvP arena every field looks active; staff and level-protected players see every player's field as harmless. Looks are redrawn with frames, whenever an edge appears or dies.
 
 **Retail note.** Retail Tibia defines exactly these three frame colours (yellow, orange, brown). There is no white frame.
 
@@ -257,6 +258,8 @@ A block is an offensive action with zero damage, so a red-fist player who is wal
 **R-62** When P does not block, M passes through P's tile, unless R-59 applies. Nothing is recorded. M's own mode does not matter for the step.
 
 **R-59 Fighters do not pass each other.** Besides R-60, when both M and P are in aggression (R-03), in any situations, M cannot step onto P's tile, whatever their modes. This records nothing: no edge, block or skull. Its only effect is the refused step; if P's mode also blocks M, R-60 and R-61 apply as usual. Where players normally walk through each other (protection zones, no-PvP zones, players under the protection level) that still applies. Walls follow R-60 and R-65 only.
+
+**R-60a Walls block like their owner.** A player's magic wall or wild growth blocks exactly whom its owner would block in person (R-60), using the owner's mode stored when the wall was cast (R-65). The owner is always blocked by their own wall. A refused step onto the wall is `tryHarm(owner, M, BLOCK)`: it opens or refreshes the edge `owner -> M` and gives the same white skull and PZ block as a body block. A dove wall blocks nobody but its owner. The field rules R-14, R-17 and R-66 do not apply to walls.
 
 **R-63** Unjustified points from blocking: blocking a player who then dies at others' hands within 5 min adds assisted-kill points to P (R-83).
 

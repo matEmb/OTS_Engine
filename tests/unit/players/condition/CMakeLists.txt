@@ -1,4 +1,5 @@
 target_sources(
     canary_ut
-    PRIVATE player_paralyze_walk_exhaust_test.cpp
+    PRIVATE area_attack_delay_test.cpp
+            player_paralyze_walk_exhaust_test.cpp
 )

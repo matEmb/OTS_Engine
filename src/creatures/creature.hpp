@@ -580,6 +580,14 @@ public:
 	virtual void onTakeDamage(const std::shared_ptr<Creature> &, int32_t) { }
 	virtual void onChangeZone(ZoneType_t zone);
 	virtual void onAttackedCreatureChangeZone(ZoneType_t zone);
+
+	/// After leaving a protection zone, changing floor or being teleported (stairs, ladders, holes,
+	/// level doors), area attacks wait `stairJumpExhaustion`. Melee and single-target spells and runes
+	/// never wait. Applies to players and monsters alike.
+	void delayAreaAttacks(int64_t durationMs);
+	[[nodiscard]] bool areaAttacksDelayed() const;
+	/// True for a move that delays area attacks: a teleport, a floor change, or leaving a protection zone.
+	[[nodiscard]] static bool moveDelaysAreaAttacks(const Position &oldPos, ZoneType_t oldZone, const Position &newPos, ZoneType_t newZone, bool teleport);
 	virtual void onIdleStatus();
 
 	virtual LightInfo getCreatureLight() const;
@@ -899,6 +907,7 @@ protected:
 	bool summoned = false;
 
 	uint64_t lastStep = 0;
+	int64_t areaAttacksReadyAt = 0;
 	uint32_t id = 0;
 	uint32_t scriptEventsBitField = 0;
 	uint32_t eventWalk = 0;
