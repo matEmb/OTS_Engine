@@ -22,6 +22,24 @@
       "position": { "x": 34061, "y": 31991, "z": 13 }
     },
     {
+      "id": "thais_hunt_teleports.soul_war.arrival",
+      "kind": "anchor",
+      "name": "Soul War arrival",
+      "position": { "x": 33621, "y": 31428, "z": 10 }
+    },
+    {
+      "id": "thais_hunt_teleports.azzillion.arrival",
+      "kind": "anchor",
+      "name": "Azzillion arrival",
+      "position": { "x": 33856, "y": 32410, "z": 6 }
+    },
+    {
+      "id": "thais_hunt_teleports.ingol_surface.arrival",
+      "kind": "anchor",
+      "name": "Ingol surface arrival",
+      "position": { "x": 33710, "y": 32602, "z": 6 }
+    },
+    {
       "id": "thais_hunt_teleports.podzilla.to_thais",
       "kind": "item",
       "name": "Podzilla to Thais crossroad",
@@ -118,6 +136,153 @@
       },
       "lifecycle": "fixture",
       "attributes": { "text": "Rotten Blood" }
+    },
+    {
+      "id": "thais_hunt_teleports.soul_war.to_thais",
+      "kind": "item",
+      "name": "Soul War to Thais crossroad",
+      "source": {
+        "mode": "create",
+        "itemId": 1949,
+        "count": 1,
+        "placement": { "position": { "x": 33622, "y": 31428, "z": 10 } }
+      },
+      "lifecycle": "fixture",
+      "components": [
+        {
+          "type": "teleport",
+          "destination": { "object": "thais_hunt_teleports.thais_crossroad.arrival" }
+        }
+      ]
+    },
+    {
+      "id": "thais_hunt_teleports.azzillion.to_thais",
+      "kind": "item",
+      "name": "Azzillion to Thais crossroad",
+      "source": {
+        "mode": "create",
+        "itemId": 1949,
+        "count": 1,
+        "placement": { "position": { "x": 33857, "y": 32410, "z": 6 } }
+      },
+      "lifecycle": "fixture",
+      "components": [
+        {
+          "type": "teleport",
+          "destination": { "object": "thais_hunt_teleports.thais_crossroad.arrival" }
+        }
+      ]
+    },
+    {
+      "id": "thais_hunt_teleports.ingol_surface.to_thais",
+      "kind": "item",
+      "name": "Ingol surface to Thais crossroad",
+      "source": {
+        "mode": "create",
+        "itemId": 1949,
+        "count": 1,
+        "placement": { "position": { "x": 33711, "y": 32602, "z": 6 } }
+      },
+      "lifecycle": "fixture",
+      "components": [
+        {
+          "type": "teleport",
+          "destination": { "object": "thais_hunt_teleports.thais_crossroad.arrival" }
+        }
+      ]
+    },
+    {
+      "id": "thais_hunt_teleports.temple.to_soul_war",
+      "kind": "item",
+      "name": "Thais temple to Soul War",
+      "source": {
+        "mode": "create",
+        "itemId": 1949,
+        "count": 1,
+        "placement": { "position": { "x": 32366, "y": 32242, "z": 6 } }
+      },
+      "lifecycle": "fixture",
+      "components": [
+        {
+          "type": "teleport",
+          "destination": { "object": "thais_hunt_teleports.soul_war.arrival" }
+        }
+      ]
+    },
+    {
+      "id": "thais_hunt_teleports.temple.to_azzillion",
+      "kind": "item",
+      "name": "Thais temple to Azzillion",
+      "source": {
+        "mode": "create",
+        "itemId": 1949,
+        "count": 1,
+        "placement": { "position": { "x": 32367, "y": 32242, "z": 6 } }
+      },
+      "lifecycle": "fixture",
+      "components": [
+        {
+          "type": "teleport",
+          "destination": { "object": "thais_hunt_teleports.azzillion.arrival" }
+        }
+      ]
+    },
+    {
+      "id": "thais_hunt_teleports.temple.to_ingol_surface",
+      "kind": "item",
+      "name": "Thais temple to Ingol surface",
+      "source": {
+        "mode": "create",
+        "itemId": 1949,
+        "count": 1,
+        "placement": { "position": { "x": 32368, "y": 32242, "z": 6 } }
+      },
+      "lifecycle": "fixture",
+      "components": [
+        {
+          "type": "teleport",
+          "destination": { "object": "thais_hunt_teleports.ingol_surface.arrival" }
+        }
+      ]
+    },
+    {
+      "id": "thais_hunt_teleports.temple.soul_war_sign",
+      "kind": "item",
+      "name": "Soul War sign",
+      "source": {
+        "mode": "create",
+        "itemId": 2017,
+        "count": 1,
+        "placement": { "position": { "x": 32366, "y": 32241, "z": 6 } }
+      },
+      "lifecycle": "fixture",
+      "attributes": { "text": "Soul War" }
+    },
+    {
+      "id": "thais_hunt_teleports.temple.azzillion_sign",
+      "kind": "item",
+      "name": "Azzillion sign",
+      "source": {
+        "mode": "create",
+        "itemId": 2017,
+        "count": 1,
+        "placement": { "position": { "x": 32367, "y": 32241, "z": 6 } }
+      },
+      "lifecycle": "fixture",
+      "attributes": { "text": "Azzillion" }
+    },
+    {
+      "id": "thais_hunt_teleports.temple.ingol_surface_sign",
+      "kind": "item",
+      "name": "Ingol surface sign",
+      "source": {
+        "mode": "create",
+        "itemId": 2017,
+        "count": 1,
+        "placement": { "position": { "x": 32368, "y": 32241, "z": 6 } }
+      },
+      "lifecycle": "fixture",
+      "attributes": { "text": "Ingol Surface" }
     }
   ]
 }
