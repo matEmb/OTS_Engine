@@ -259,7 +259,7 @@ Shared helper:
 Registered catalyst actions in `data-otservbr-global`:
 
 - `51588` -> `25000` XP
-- `51589` -> `100000` XP
+- `51589` -> `4294967295` XP (uint32 max; capped to the weapon's max experience, so one use fully masters it)
 
 If catalyst items exist but do nothing, confirm these action scripts are present and loaded.
 
