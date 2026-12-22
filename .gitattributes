@@ -1,4 +1,4 @@
-text eol=lf
+* text=auto eol=lf
 
 .gitattributes text eol=lf
 .dockerignore text eol=lf
