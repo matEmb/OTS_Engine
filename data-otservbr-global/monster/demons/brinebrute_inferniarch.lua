@@ -106,6 +106,7 @@ monster.loot = {
 
 monster.attacks = {
 	{ name = "melee", interval = 2000, chance = 100, minDamage = -520, maxDamage = -600 },
+	{ name = "combat", interval = 2000, chance = 15, type = COMBAT_AGONYDAMAGE, minDamage = -300, maxDamage = -500, range = 7, shootEffect = CONST_ANI_DEATH, target = true }, -- agony (engine adds the agony hit effect)
 }
 
 monster.defenses = {

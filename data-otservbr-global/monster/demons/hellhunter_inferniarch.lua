@@ -94,7 +94,10 @@ monster.loot = {
 }
 
 monster.attacks = {
-	{ name = "combat", interval = 2000, chance = 15, type = COMBAT_DEATHDAMAGE, minDamage = -219, maxDamage = -261, range = 4, shootEffect = CONST_ANI_BOLT, effect = CONST_ME_MORTAREA, target = true },
+	{ name = "melee", interval = 2000, chance = 100, minDamage = 0, maxDamage = -300 },
+	{ name = "combat", interval = 2000, chance = 20, type = COMBAT_PHYSICALDAMAGE, minDamage = -200, maxDamage = -450, range = 7, shootEffect = CONST_ANI_ONYXARROW, effect = CONST_ME_DRAWBLOOD, target = true }, -- onyx arrow
+	{ name = "combat", interval = 2000, chance = 15, type = COMBAT_DEATHDAMAGE, minDamage = -250, maxDamage = -400, range = 7, shootEffect = CONST_ANI_BOLT, effect = CONST_ME_MORTAREA, target = true }, -- death bolt
+	{ name = "combat", interval = 2000, chance = 10, type = COMBAT_DEATHDAMAGE, minDamage = -250, maxDamage = -450, length = 6, spread = 0, effect = CONST_ME_MORTAREA, target = false }, -- death beam
 }
 
 monster.defenses = {

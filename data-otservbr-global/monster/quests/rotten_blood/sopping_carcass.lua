@@ -105,6 +105,7 @@ monster.immunities = {
 	{ type = "outfit", condition = true },
 	{ type = "invisible", condition = true },
 	{ type = "bleed", condition = false },
+	{ type = "agony", combat = true },
 }
 
 mType:register(monster)
