@@ -327,6 +327,14 @@ void PvpService::recordDamage(const std::shared_ptr<Creature> &attacker, uint32_
 	m_engine.recordDamage(owner ? owner->getGUID() : ownerGuid, victim->getGUID(), static_cast<uint32_t>(amount), OTSYS_TIME());
 }
 
+void PvpService::recordHarm(const std::shared_ptr<Creature> &attacker, const std::shared_ptr<Creature> &target) {
+	const auto &victim = target ? target->getPlayer() : nullptr;
+	const auto owner = ownerOf(attacker);
+	if (victim && owner && owner != victim) {
+		m_engine.recordHarm(owner->getGUID(), victim->getGUID(), OTSYS_TIME());
+	}
+}
+
 uint8_t PvpService::damagePercent(const std::shared_ptr<Creature> &attacker, uint32_t ownerGuid, const std::shared_ptr<Creature> &target) const {
 	const auto &victim = target ? target->getPlayer() : nullptr;
 	const auto owner = ownerOf(attacker);
@@ -496,7 +504,7 @@ bool PvpService::canSupport(const std::shared_ptr<Creature> &helper, const std::
 	if (!helperOwner || !targetPlayer || helperOwner == targetPlayer || ignoresPvp(helperOwner) || ignoresPvp(targetPlayer)) {
 		return true;
 	}
-	return m_engine.canSupport(helperOwner->getGUID(), targetPlayer->getGUID(), OTSYS_TIME());
+	return m_engine.canSupport(helperOwner->getGUID(), targetPlayer->getGUID(), tacticsOf(helperOwner).mode, OTSYS_TIME());
 }
 
 bool PvpService::trySupport(const std::shared_ptr<Creature> &helper, const std::shared_ptr<Creature> &target) {
@@ -507,7 +515,7 @@ bool PvpService::trySupport(const std::shared_ptr<Creature> &helper, const std::
 	const auto helperOwner = ownerOf(helper);
 	const auto &targetPlayer = target ? target->getPlayer() : nullptr;
 	if (helperOwner && targetPlayer && helperOwner != targetPlayer && !ignoresPvp(helperOwner) && !ignoresPvp(targetPlayer)) {
-		(void)m_engine.trySupport(helperOwner->getGUID(), targetPlayer->getGUID(), OTSYS_TIME());
+		(void)m_engine.trySupport(helperOwner->getGUID(), targetPlayer->getGUID(), tacticsOf(helperOwner).mode, OTSYS_TIME());
 		flush();
 	}
 	return true;

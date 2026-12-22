@@ -72,7 +72,7 @@ groups:
     - R-71
   - id: T-04
     depends_on: T-01
-    given: After T-01; E and F fight each other (edge E -> F)
+    given: After T-01; E and F fight each other (edge E -> F); E then in white hand
     when: E heals A
     then:
     - Refused under SAME_SIDE.
@@ -83,7 +83,7 @@ groups:
     - R-70 config
   - id: T-05
     depends_on: T-01
-    given: After T-01; C in white hand
+    given: After T-01; C in white hand, in A's party
     when: C joins A's aggression
     then:
     - 'Refused: B is unmarked and not aggressive to C.'
@@ -181,9 +181,10 @@ groups:
     when: A hits B in white hand, then in dove
     then:
     - 'White hand: allowed, justified, no PZ block.'
-    - 'Dove: refused'
+    - "Dove: still allowed while A's edge to B lives; a new unmarked target is refused"
     rules:
     - R-52
+    - R-56
   - id: T-15
     given: F red-skulled; A in yellow hand, secure on
     when: A hits F
@@ -465,7 +466,7 @@ groups:
     rules:
     - R-83
   - id: T-47
-    given: D on A's side heals A; A kills unmarked B within 5 min
+    given: D, in A's party, joins A's fight and heals A; A kills unmarked B within 5 min
     when: B dies
     then:
     - D gets an assist share at 0.5 weight
@@ -473,7 +474,7 @@ groups:
     - R-73
     - R-83
   - id: T-48
-    given: F heals B (the victim) during T-45
+    given: F, in B's party, joins B's fight and heals B (the victim) during T-45
     when: B dies
     then:
     - F gets no share
@@ -515,7 +516,7 @@ groups:
     - R-11
     - R-12
   - id: T-53
-    given: A–B fight; E stands near
+    given: A–B fight; E, in A's party, stands near
     when: E pushes B
     then:
     - Refused until E joins

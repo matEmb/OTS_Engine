@@ -63,7 +63,7 @@ and `pvp_service_test.cpp`.
 | R-67 | `PvpRules::fieldHurtsCaster`; `PvpService::stepInField` |
 | R-68 | `Creature::getSummonTactics` snapshot; `PvpService::judgeHarm` maps summon hits to the owner |
 | R-69 | `PvpService::judgeHarm` (summon target → owner; own summon only in yellow hand or red fist) |
-| R-70..R-72 | `PvpEngine::canSupport`, `trySupport`, `tryJoin` |
+| R-70..R-72 | `PvpEngine::canSupport`, `trySupport`, `tryJoin`; R-70a in `PvpEngine::supportKind` and `joinAttackersByHealing`; "harmed" is `Participation::harmed` (set by damage and blocks) |
 | R-74 | `PvpSource::Debuff`; targeted debuffs pass `Combat`'s targeted path as `Direct` |
 | R-75, R-76 | `PvpEngine::evaluate` (`FriendlyFire`); `PvpService::judgeHarm` |
 | R-77 | `PvpView::atWar` in `isJustified`, `modeAllows`, `judgeDeath` |

@@ -2,7 +2,7 @@
 
 Version 1.1 · 2026-12-21 · Source of truth for the PvP implementation. Test scenarios live in `scenarios.yaml`; the task brief is `docs/pvp/IMPLEMENTATION.md` maps every rule to its code.
 
-**Changes in 1.1** (the spec now matches the server): R-24 field and wall looks; R-59 fighters do not pass each other; chain spells and debuffs placed in `tryHarm` (R-17, R-74); R-39 orange wording fixed to match R-33; R-83 share split spelled out; R-67 own fields hurt the caster on every world; R-14 only red-fist fields give a PZ block, and a new field hits players already on its tiles; R-80 flat damage bonuses; R-60a walls block like their owner; damage-over-time ticks (Edge cases); Config table uses the real `config.lua` keys.
+**Changes in 1.1** (the spec now matches the server): R-24 field and wall looks; R-59 fighters do not pass each other; chain spells and debuffs placed in `tryHarm` (R-17, R-74); R-39 orange wording fixed to match R-33; R-83 share split spelled out; R-67 own fields hurt the caster on every world; R-14 only red-fist fields give a PZ block, and a new field hits players already on its tiles; R-80 flat damage bonuses; R-60a walls block like their owner; R-72 only a party or guild member's fight can be joined; R-70a healing by mode, and joining a fight by healing; R-71 helping a PZ-blocked player gives a PZ block; R-56 turning secure on keeps an open fight; R-16 choosing a target opens the fight; R-81 only harm or help takes part in a kill; damage-over-time ticks (Edge cases); Config table uses the real `config.lua` keys.
 
 This spec defines Open PvP combat for implementation: who may harm whom, how aggression is recorded, which skulls and frames each viewer sees, and how kills are judged. Rules carry IDs (R-xx) so code and tests can cite them. Where the project rule differs from retail Tibia, a **Retail note** says so and a config flag picks the behaviour.
 
@@ -115,7 +115,7 @@ function tryHarm(att: Player, vic: Player, src: Source): Result {
 
 **R-15 Killers.** A player who lands an unjustified kill gets logout and PZ block for 15 min. Any offensive action in the final minute extends it.
 
-**R-16 Opening aggression.** A pair is *opened* while a live edge exists between them in either direction. Four actions can open a pair: a direct single-target attack (melee, distance, targeted spell or rune), a block (R-60), join aggression (R-72), and area, field or summon harm from red fist (R-17).
+**R-16 Opening aggression.** A pair is *opened* while a live edge exists between them in either direction. Four actions can open a pair: a direct single-target attack (melee, distance, targeted spell or rune), a block (R-60), join aggression (R-72), and area, field or summon harm from red fist (R-17). Choosing a player as attack target is a direct attack: it opens the pair at once, from any distance and without damage, and keeps it open while the target stays chosen.
 
 **R-17 Indirect harm opens only in red fist.** Area spells, area runes, waves, chain spells, fields and summon attacks are indirect harm. A chain spell's first target, when it is the caster's chosen target, is a direct attack.
 
@@ -230,7 +230,7 @@ The table is the function `modeAllows(att, vic)`. It decides blocking (R-60) and
 
 **R-55 Area and field filtering.** Each player in the area is checked on their own. Party and guild members are always skipped (except friendly fire, R-75). In red fist everyone else is hit. In any other mode, a player with no live edge to or from the caster is skipped (R-17). Only red fist area damage adds a new player to a fight.
 
-**R-56 Secure mode.** On: a direct attack is allowed only when it is justified and passes `modeAllows`; otherwise it is refused with "Turn secure mode off if you really want to attack unmarked players." Off: a direct single-target attack on anyone outside party and guild is allowed and opens aggression (R-16); if unjustified, the attacker gets a white skull and PZ block (R-31, R-12). Turning secure off never lets area attacks, fields or summons open a fight; only red fist does (R-17).
+**R-56 Secure mode.** On: a direct attack is allowed only when it is justified and passes `modeAllows`, or when the attacker already has a live edge to the victim; otherwise it is refused with "Turn secure mode off if you really want to attack unmarked players." A fight opened with secure off therefore continues after secure is turned back on, or after a switch to a stricter mode (dove included), until the attacker's edge expires. Off: a direct single-target attack on anyone outside party and guild is allowed and opens aggression (R-16); if unjustified, the attacker gets a white skull and PZ block (R-31, R-12). Turning secure off never lets area attacks, fields or summons open a fight; only red fist does (R-17).
 
 **R-57 Mode changes** take effect on the next action. Edges, skulls and blocks already earned are kept. Fields and summons keep the mode they were created with (R-65, R-68).
 
@@ -283,28 +283,49 @@ A block is an offensive action with zero damage, so a red-fist player who is wal
 
 ## Helping others in aggression
 
-A player in a fight can only be helped by someone already on their side of that fight. Outsiders must first join the aggression, which counts as attacking every opponent and so carries the same skull risk.
+A player in a fight can be helped by someone already on their side of that fight. An outsider's hand mode decides whether they may help anyway; in yellow hand and red fist, healing a party or guild member under attack also joins the fight.
 
 ```ts
 function trySupport(s: Player, t: Player, act: SupportAction): Result {
-  if (s === t) return OK;                                   // self-help always allowed
-  if (!inAggression(t)) return OK;                          // R-70: free when t is not fighting
-  const opp = opponentsOf(t);                               // players with a live edge to or from t
-  if (liveEdgeEither(s, t)) return REFUSE;                  // s fights t: cannot help t
-  const onSide = s.joinedSides.has(t.id) || opp.some(o => liveEdgeEither(s, o));
-  if (!onSide) return REFUSE_NOT_IN_COMBAT;                 // "You are not part of this fight."
+  if (s === t || !inAggression(t)) return OK;               // R-70: free when t is not fighting
+  if (liveEdgeEither(s, t)) return OK;                      // s fights t: may heal t, nothing recorded
+  const opp = opponentsOf(t);
+  const onSide = s.joinedSides.has(t.id) || opp.some(o => liveEdge(s, o));
+  const defendsAlly = isAlly(s, t) && !isMarked(t);         // R-70a
+  let join = false;
+  if (!onSide) switch (s.mode) {
+    case DOVE:   return REFUSE_NOT_IN_COMBAT;               // "You are not part of this fight."
+    case WHITE:  if (!(defendsAlly && opp.some(o => liveEdge(o, t) && harmed(o, t)))) return REFUSE_NOT_IN_COMBAT; break;
+    case YELLOW: if (isMarked(t)) break;
+                 if (!(defendsAlly && opp.some(o => liveEdge(o, t)))) return REFUSE_NOT_IN_COMBAT;
+                 join = true; break;
+    case RED:    join = defendsAlly && opp.some(o => liveEdge(o, t)); break;
+  }
   applySupport(s, t, act);
+  if (join) joinAttackers(s, t);                            // R-70a
   s.logoutBlockUntil = now + LOGOUT_BLOCK_MS;               // R-71
+  if (pzBlocked(t)) s.pzBlockUntil = now + LOGOUT_BLOCK_MS; // R-71
   addAssistCredit(s, t, now);                               // R-73
   return OK;
 }
 ```
 
-**R-70 Support gate.** Support actions on a player in aggression are allowed only when the helper is on that player's side: the helper has a live edge, in either direction, with one of the player's opponents, or has joined the player (R-72), and has no edge with the player. Area heals skip players the caster may not help.
+**R-70 Support gate.** Support actions on a player in aggression are always allowed when the helper is on that player's side: the helper has a live edge to one of the player's opponents, or has joined the player (R-72). A helper who has an edge with the player, in either direction, may also heal them, in any mode; that records nothing (no block, frame or assist credit). Otherwise the helper's mode decides (R-70a). Area heals check every player on their own and skip those the caster may not help.
 
-**R-71 Cost of helping.** A successful support action gives the helper a 60 s logout block and keeps a yellow frame on the helper for everyone in the situation. It gives no PZ block and creates no new edge.
+**R-70a Helping by mode.** For a helper outside the fight:
 
-**R-72 Join aggression.** Context menu on a player T who is in aggression. The joiner S gets an edge `S -> O` (`viaJoin = true`) for every current opponent O of T, as if S had attacked each directly. All-or-nothing: the join is refused if S stands in a PZ or already has an edge with T. With secure on, it is also refused if any O fails `modeAllows(S, O)` or `isJustified(S, O)`; with secure off, every O outside S's party and guild is accepted. Logout block, PZ block (R-12) and white skull (R-31) follow as for a direct attack. T stays in `S.joinedSides` until every join edge dies.
+| Helper's mode | May help | Effect |
+| --- | --- | --- |
+| Dove | Nobody | — |
+| White hand | An unmarked party or guild member, once an attacker has damaged or blocked them | Support only; joins no fight |
+| Yellow hand | Any skulled player; an unmarked party or guild member under attack, even before any damage | A skulled player: support only. A party or guild member: the helper also joins the fight against each of their attackers they may justly attack (edge `helper -> attacker`, `viaJoin`), so those attackers see the helper with a yellow skull |
+| Red fist | Anyone | As yellow hand for an unmarked party or guild member under attack; support only for everyone else |
+
+An attacker *harmed* the player when it dealt them damage or blocked them; opening a fight without either (the "non-damaging aggression" trick) lets only yellow hand and red fist help. Joining by healing never gives the helper a skull or, by itself, a PZ block.
+
+**R-71 Cost of helping.** A successful support action on a fighter gives the helper a 60 s logout block and keeps a yellow frame on the helper for everyone in the situation. Helping a player who is PZ-blocked also PZ-blocks the helper for 60 s; defending an unmarked player who is not PZ-blocked never does. Except for R-70a joins, it creates no edge.
+
+**R-72 Join aggression.** Context menu on a player T who is in aggression and is a member of S's party or guild; nobody else's fight can be joined. The joiner S enters T's fight: S gets an edge `S -> O` (`viaJoin = true`) for every current opponent O of T, as if S had attacked each directly. All-or-nothing: the join is refused if T is not in S's party or guild, if S stands in a PZ, or if S already has an edge with T. With secure on, every resulting attack must be allowed and justified, so dove joins only against players who attacked S, white hand against players who attacked S's party or guild (no PZ block), and yellow hand also against skulled players (PZ block unless they attacked S's party or guild first); formally, it is refused if any O fails `modeAllows(S, O)` or `isJustified(S, O)`. With secure off, every O outside S's party and guild is accepted. Logout block, PZ block (R-12) and white skull (R-31) follow as for a direct attack. T stays in `S.joinedSides` until every join edge dies.
 
 **R-73 Assist credit.** Healing, buffing or blocking for a player who lands an unjustified kill within the next 5 min adds an assist share of unjustified points to the helper (R-83). Healing the victim never does.
 
@@ -326,7 +347,7 @@ A death is judged once, at the moment of death, from the edges into the victim o
 
 **R-80 Damage.** Player-on-player damage is 50% of the PvE value. Against a black-skulled victim it is 100%. Wheel of Destiny bonuses apply only to the player's own hits, and the flat damage bonus is scaled the same way. Fields and bombs (every damage-over-time tick: field, burn, poison, energy), including those that hurt their own caster, and summons never get Wheel bonuses. A player's own field hurts them at 100%.
 
-**R-81 Participants.** Everyone with an edge into the victim in the last 5 min: damage dealers, blockers, debuffers, and helpers of an attacker (R-73). Monsters and environment are ignored.
+**R-81 Participants.** Everyone with an edge into the victim in the last 5 min who also harmed the victim: damage dealers, blockers, debuffers; and helpers of an attacker (R-73). An edge alone, from targeting at a distance or joining, is no part in the kill. Monsters and environment are ignored.
 
 **R-82 Justified or not.** A participant's share is unjustified when the edge was created unjustified (`edge.justified == false`). Becoming justified later, for example because the victim fought back, does not clear it.
 
@@ -392,8 +413,8 @@ Sixty-nine scenarios cover the rules above; each lists the rules it proves. R-24
 | T-01 | A in red fist | B walks into A | B's step refused. Edge `A -> B`, unjustified. A: white skull, PZ block 60 s. A and B: logout block 60 s. A and B see yellow frames on self and each other. C, D, E, F see brown frames on A and B | R-60, R-31, R-12, R-11, frames |
 | T-02 | After T-01; C not in aggression | C casts heal on A | Refused "not part of this fight". A's HP unchanged. C gets no logout block, no frame | R-70 |
 | T-03 | After T-01; D in red fist attacked B (edge `D -> B`, D white-skulled) | D heals A | Allowed. A healed. D's logout block refreshed. No new edge | R-70, R-71 |
-| T-04 | After T-01; E and F fight each other (edge `E -> F`) | E heals A | Refused under `SAME_SIDE`. Allowed under `ANY_AGGRESSION` and `RETAIL` | R-70 config |
-| T-05 | After T-01; C in white hand | C joins A's aggression | Refused: B is unmarked and not aggressive to C. Nothing recorded | R-72 |
+| T-04 | After T-01; E and F fight each other (edge `E -> F`); E then in white hand | E heals A | Refused under `SAME_SIDE`. Allowed under `ANY_AGGRESSION` and `RETAIL` | R-70 config |
+| T-05 | After T-01; C in white hand, in A's party | C joins A's aggression | Refused: B is unmarked and not aggressive to C. Nothing recorded | R-72 |
 | T-06 | After T-05; C turns secure mode off and stays in white hand | C joins A's aggression, then heals A | Join succeeds: edge `C -> B` (viaJoin), C white skull, PZ block. Heal succeeds | R-72, R-56, R-70 |
 | T-07 | After T-01 | B hits A back | Edge `B -> A`. B gets yellow skull visible only to A. B stays unmarked to C, D, E, F. B gets logout block, no PZ block | R-32, R-13 |
 | T-08 | After T-07; E in white hand | E targets B | Refused: B unmarked to E and not aggressive to E or E's party | R-38, mode table |
@@ -407,7 +428,7 @@ Sixty-nine scenarios cover the rules above; each lists the rules it proves. R-24
 | T-11 | A in dove, secure on | A attacks unmarked B directly | Refused with the secure-mode message | R-50, R-56 |
 | T-12 | F white-skulled (attacked C); A secure on, in dove, then yellow hand | A attacks F directly in each mode | Dove: refused. Yellow hand: allowed, justified, A gets PZ block, no skull | R-50, R-53, R-13 |
 | T-13 | B attacks A (B white skull) | A in dove hits B back | Allowed, justified. A logout block, no PZ block, no skull | R-50, R-13 |
-| T-14 | A and C in one party; B attacks C; A secure on | A hits B in white hand, then in dove | White hand: allowed, justified, no PZ block. Dove: refused | R-52 |
+| T-14 | A and C in one party; B attacks C; A secure on | A hits B in white hand, then in dove | White hand: allowed, justified, no PZ block. Dove: still allowed while A's edge to B lives; a new unmarked target is refused | R-52, R-56 |
 | T-15 | F red-skulled; A in yellow hand, secure on | A hits F | Allowed, justified, A PZ block | R-53 |
 | T-16 | A in yellow hand; area covers B (unmarked), F (white skull), C (A's party); A in aggression with none of them | A casts area rune | Nobody damaged. Nothing recorded | R-17, R-55 |
 | T-17 | Same as T-16, A in red fist | A casts area rune | B and F damaged, C skipped. Aggression opened with B and F. A gets white skull and PZ block because of B | R-17, R-54 |
@@ -460,8 +481,8 @@ Sixty-nine scenarios cover the rules above; each lists the rules it proves. R-24
 | --- | --- | --- | --- | --- |
 | T-45 | A and D in red fist attack unmarked B; A deals 70%, D 30% | B dies | A share 0.7, D 0.3. B sees orange on both | R-83, R-85 |
 | T-46 | Seven red-fist attackers kill unmarked B | B dies | Total shares across all seven = 5; top five by damage hold most of it | R-83 |
-| T-47 | D on A's side heals A; A kills unmarked B within 5 min | B dies | D gets an assist share at 0.5 weight | R-73, R-83 |
-| T-48 | F heals B (the victim) during T-45 | B dies | F gets no share | R-73 |
+| T-47 | D, in A's party, joins A's fight and heals A; A kills unmarked B within 5 min | B dies | D gets an assist share at 0.5 weight | R-73, R-83 |
+| T-48 | F, in B's party, joins B's fight and heals B (the victim) during T-45 | B dies | F gets no share | R-73 |
 | T-49 | A, C in one party, both fighting B; A in red fist | A's area rune hits C and B | C damaged. No edge, skull or PZ block from C | R-75 |
 | T-50 | A's guild at war with F's guild; A in white hand, then dove | A attacks F; F dies | White hand: justified, no skull, no share on kill. Dove: refused | R-77 |
 
@@ -471,7 +492,7 @@ Sixty-nine scenarios cover the rules above; each lists the rules it proves. R-24
 | --- | --- | --- | --- | --- |
 | T-51 | A logged in 5 s ago | A attacks B; separately B attacks A | A's attack refused. A can hit B back at once after B's attack | R-10 |
 | T-52 | A logout-blocked | A logs out; A walks onto a PZ tile | Both refused | R-11, R-12 |
-| T-53 | A–B fight; E stands near | E pushes B | Refused until E joins | R-21 |
+| T-53 | A–B fight; E, in A's party, stands near | E pushes B | Refused until E joins | R-21 |
 | T-54 | Chain: A hits B, B hits C, C stops | 60 s after C's last edge | A–B situation stays; C leaves; C's frames gone | R-04, R-20 |
 | T-55 | B in aggression with A | B dies | All edges of B removed. A's frame on B and any yellow for B gone. A's white skull continues on its own timer | R-87 |
 

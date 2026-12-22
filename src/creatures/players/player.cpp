@@ -4020,6 +4020,11 @@ void Player::doAttacking(uint32_t interval) {
 			result = Weapon::useFist(static_self_cast<Player>(), attackedCreature);
 		}
 
+		// A player kept as target out of reach: the attack still opens and keeps the fight (R-16).
+		if (!result && attackedCreature->getPlayer()) {
+			(void)g_game().pvp().tryHarm(static_self_cast<Player>(), attackedCreature, PvpSource::Direct);
+		}
+
 		const auto &task = createPlayerTask(
 			std::max<uint32_t>(SCHEDULER_MINTICKS, delay), [self = std::weak_ptr<Creature>(getCreature())] {
 				if (const auto &creature = self.lock()) {

@@ -1021,6 +1021,9 @@ void Combat::CombatConditionFunc(const std::shared_ptr<Creature> &caster, const 
 			// TODO: infight condition until all aggressive conditions has ended
 			if (target) {
 				target->addCombatCondition(conditionCopy, caster && caster->getPlayer() != nullptr);
+				if (params.aggressive && caster != target) {
+					g_game().pvp().recordHarm(caster, target); // a debuff takes part in a kill (R-81)
+				}
 			}
 		}
 	}

@@ -222,7 +222,7 @@ TEST_F(PvpScenarioTest, T01_RedFistBlockOpensAggression) {
 TEST_F(PvpScenarioTest, T02_OutsiderCannotHeal) {
 	playT01();
 
-	EXPECT_FALSE(engine.trySupport(C, A, now));
+	EXPECT_FALSE(engine.trySupport(C, A, tactics(C).mode, now));
 	EXPECT_FALSE(engine.isLogoutBlocked(C, now));
 	EXPECT_EQ(PvpFrame::None, engine.viewerFrame(A, C, now));
 }
@@ -234,7 +234,7 @@ TEST_F(PvpScenarioTest, T03_SameSideCanHeal) {
 	ASSERT_EQ(SKULL_WHITE, engine.globalSkull(D, now));
 	now += 30 * second;
 
-	EXPECT_TRUE(engine.trySupport(D, A, now));
+	EXPECT_TRUE(engine.trySupport(D, A, tactics(D).mode, now));
 	EXPECT_EQ(minute, engine.logoutBlockRemaining(D, now));
 	EXPECT_FALSE(engine.hasLiveEdge(D, A, now));
 	EXPECT_FALSE(engine.hasLiveEdge(A, D, now));
@@ -245,21 +245,23 @@ TEST_F(PvpScenarioTest, T04_SupportRuleDecidesForFighterOfAnotherSituation) {
 	playT01();
 	select(E, PVP_MODE_RED_FIST);
 	ASSERT_EQ(PvpResult::Ok, hit(E, F).result);
+	select(E, PVP_MODE_WHITE_HAND); // red fist may help anyone (R-70a)
 
-	EXPECT_FALSE(engine.canSupport(E, A, now));
+	EXPECT_FALSE(engine.canSupport(E, A, tactics(E).mode, now));
 	auto rules = engine.getRules();
 	rules.supportRule = PvpSupportRule::AnyAggression;
 	engine.setRules(rules);
-	EXPECT_TRUE(engine.canSupport(E, A, now));
-	EXPECT_FALSE(engine.canSupport(C, A, now));
+	EXPECT_TRUE(engine.canSupport(E, A, tactics(E).mode, now));
+	EXPECT_FALSE(engine.canSupport(C, A, tactics(C).mode, now));
 	rules.supportRule = PvpSupportRule::Retail;
 	engine.setRules(rules);
-	EXPECT_TRUE(engine.canSupport(E, A, now));
-	EXPECT_TRUE(engine.canSupport(C, A, now));
+	EXPECT_TRUE(engine.canSupport(E, A, tactics(E).mode, now));
+	EXPECT_TRUE(engine.canSupport(C, A, tactics(C).mode, now));
 }
 
 TEST_F(PvpScenarioTest, T05_WhiteHandCannotJoinAgainstUnmarkedPlayer) {
 	playT01();
+	view.party = { { A, 1 }, { C, 1 } };
 
 	EXPECT_FALSE(engine.tryJoin(C, A, tactics(C), now));
 	EXPECT_TRUE(nothingRecordedFor(C));
@@ -267,6 +269,7 @@ TEST_F(PvpScenarioTest, T05_WhiteHandCannotJoinAgainstUnmarkedPlayer) {
 
 TEST_F(PvpScenarioTest, T06_SecureOffJoinCountsAsAttackAndAllowsHealing) {
 	playT01();
+	view.party = { { A, 1 }, { C, 1 } };
 	ASSERT_FALSE(engine.tryJoin(C, A, tactics(C), now));
 	setSecure(C, false);
 	ASSERT_EQ(PVP_MODE_WHITE_HAND, tactics(C).mode);
@@ -275,7 +278,116 @@ TEST_F(PvpScenarioTest, T06_SecureOffJoinCountsAsAttackAndAllowsHealing) {
 	EXPECT_TRUE(engine.hasLiveEdge(C, B, now));
 	EXPECT_EQ(SKULL_WHITE, engine.globalSkull(C, now));
 	EXPECT_TRUE(engine.isPzBlocked(C, now));
-	EXPECT_TRUE(engine.trySupport(C, A, now));
+	EXPECT_TRUE(engine.trySupport(C, A, tactics(C).mode, now));
+}
+
+TEST_F(PvpScenarioTest, R70a_WhiteHandHealsAHarmedTeammateWithoutJoining) {
+	view.party = { { B, 1 }, { C, 1 } };
+	select(A, PVP_MODE_RED_FIST);
+	// A opens a fight on B without damage: the "non-damaging aggression" trick.
+	ASSERT_EQ(PvpResult::Ok, engine.tryHarm(action(A, B), now).result);
+
+	EXPECT_FALSE(engine.canSupport(C, B, PVP_MODE_WHITE_HAND, now));
+	EXPECT_FALSE(engine.canSupport(C, B, PVP_MODE_DOVE, now));
+
+	engine.recordDamage(A, B, 50, now);
+	EXPECT_TRUE(engine.trySupport(C, B, PVP_MODE_WHITE_HAND, now));
+	EXPECT_FALSE(engine.hasLiveEdge(C, A, now)); // healing joins nobody in white hand
+	EXPECT_FALSE(engine.isPzBlocked(C, now));
+	EXPECT_EQ(SKULL_NONE, engine.globalSkull(C, now));
+	EXPECT_TRUE(engine.isLogoutBlocked(C, now));
+	// A stranger may not heal B in white hand.
+	EXPECT_FALSE(engine.canSupport(E, B, PVP_MODE_WHITE_HAND, now));
+}
+
+TEST_F(PvpScenarioTest, R70a_BlockCountsAsHarmForWhiteHandHealing) {
+	view.party = { { B, 1 }, { C, 1 } };
+	select(A, PVP_MODE_RED_FIST);
+	ASSERT_EQ(PvpResult::Ok, walkInto(B, A).result); // A blocks B
+
+	EXPECT_TRUE(engine.canSupport(C, B, PVP_MODE_WHITE_HAND, now));
+}
+
+TEST_F(PvpScenarioTest, R70a_YellowHandHealJoinsAgainstTheAttackers) {
+	view.party = { { B, 1 }, { C, 1 } };
+	select(A, PVP_MODE_RED_FIST);
+	ASSERT_EQ(PvpResult::Ok, engine.tryHarm(action(A, B), now).result); // no damage yet
+	ASSERT_EQ(SKULL_WHITE, engine.globalSkull(A, now));
+
+	EXPECT_TRUE(engine.trySupport(C, B, PVP_MODE_YELLOW_HAND, now));
+	EXPECT_TRUE(engine.hasLiveEdge(C, A, now)); // C entered the fight against A
+	EXPECT_EQ(SKULL_YELLOW, engine.viewerSkull(A, C, now)); // A sees C yellow
+	EXPECT_EQ(SKULL_NONE, engine.globalSkull(C, now));
+	EXPECT_FALSE(engine.isPzBlocked(C, now)); // B is not PZ-blocked: C only defends
+	EXPECT_TRUE(engine.sameSituation(C, B, now));
+}
+
+TEST_F(PvpScenarioTest, R70a_HealingAPzBlockedPlayerGivesPzBlock) {
+	view.party = { { A, 1 }, { C, 1 } };
+	select(A, PVP_MODE_RED_FIST);
+	ASSERT_EQ(PvpResult::Ok, hit(A, B).result); // A is white-skulled and PZ-blocked
+
+	// White hand never helps a skulled ally; yellow hand and red fist do, and take a PZ block.
+	EXPECT_FALSE(engine.canSupport(C, A, PVP_MODE_WHITE_HAND, now));
+	EXPECT_TRUE(engine.trySupport(C, A, PVP_MODE_YELLOW_HAND, now));
+	EXPECT_TRUE(engine.isPzBlocked(C, now));
+	EXPECT_FALSE(engine.hasLiveEdge(C, B, now)); // no fight with the victim, so no skull
+	EXPECT_EQ(SKULL_NONE, engine.globalSkull(C, now));
+
+	// Yellow hand heals a skulled stranger too; if A then kills unjustly, the helper takes an assist share.
+	EXPECT_TRUE(engine.trySupport(D, A, PVP_MODE_YELLOW_HAND, now));
+	EXPECT_DOUBLE_EQ(engine.getRules().assistWeight, shareOf(kill(B), D));
+}
+
+TEST_F(PvpScenarioTest, R70a_RedFistHealsAnyone) {
+	select(A, PVP_MODE_RED_FIST);
+	ASSERT_EQ(PvpResult::Ok, hit(A, B).result);
+
+	// B is an unmarked stranger in a fight: only red fist may help, without joining.
+	EXPECT_FALSE(engine.canSupport(C, B, PVP_MODE_YELLOW_HAND, now));
+	EXPECT_TRUE(engine.trySupport(C, B, PVP_MODE_RED_FIST, now));
+	EXPECT_FALSE(engine.hasLiveEdge(C, A, now));
+	EXPECT_FALSE(engine.isPzBlocked(C, now));
+}
+
+TEST_F(PvpScenarioTest, R70_PlayerMayHealTheirOwnOpponent) {
+	select(A, PVP_MODE_RED_FIST);
+	ASSERT_EQ(PvpResult::Ok, hit(A, B).result);
+	const auto logoutBlock = engine.logoutBlockRemaining(A, now);
+	advance(10 * second);
+
+	// In any mode, A may heal B, whom A is attacking, and B may heal A. It records nothing.
+	for (const auto mode : { PVP_MODE_DOVE, PVP_MODE_WHITE_HAND, PVP_MODE_YELLOW_HAND, PVP_MODE_RED_FIST }) {
+		EXPECT_TRUE(engine.trySupport(A, B, mode, now));
+		EXPECT_TRUE(engine.trySupport(B, A, mode, now));
+	}
+	EXPECT_EQ(logoutBlock - 10 * second, engine.logoutBlockRemaining(A, now));
+}
+
+TEST_F(PvpScenarioTest, R72_JoinOnlyAPartyOrGuildMembersFight) {
+	select(B, PVP_MODE_RED_FIST);
+	ASSERT_EQ(PvpResult::Ok, hit(B, C).result);
+	view.party = { { C, 1 }, { D, 1 } };
+	view.guild = { { C, 7 }, { F, 7 } };
+	select(E, PVP_MODE_RED_FIST);
+
+	// A stranger cannot join, even in red fist.
+	EXPECT_FALSE(engine.tryJoin(E, C, tactics(E), now));
+	EXPECT_TRUE(nothingRecordedFor(E));
+
+	// White hand defends the party member: justified, no skull, no PZ block, and the same fight.
+	EXPECT_TRUE(engine.tryJoin(D, C, tactics(D), now));
+	EXPECT_TRUE(engine.hasLiveEdge(D, B, now));
+	EXPECT_EQ(SKULL_NONE, engine.globalSkull(D, now));
+	EXPECT_FALSE(engine.isPzBlocked(D, now));
+	EXPECT_TRUE(engine.isLogoutBlocked(D, now));
+	EXPECT_TRUE(engine.sameSituation(D, C, now));
+
+	// A guild member may join too; dove only against players who attacked them directly.
+	select(F, PVP_MODE_DOVE);
+	EXPECT_FALSE(engine.tryJoin(F, C, tactics(F), now));
+	select(F, PVP_MODE_WHITE_HAND);
+	EXPECT_TRUE(engine.tryJoin(F, C, tactics(F), now));
 }
 
 TEST_F(PvpScenarioTest, T07_HittingBackGivesYellowSkullToAttackerOnly) {
@@ -373,8 +485,10 @@ TEST_F(PvpScenarioTest, T14_WhiteHandDefendsPartyMember) {
 	EXPECT_TRUE(white.justified);
 	EXPECT_FALSE(engine.isPzBlocked(A, now));
 
+	// Dove does not end the fight A opened (R-56): A may keep attacking B, but not open a new fight.
 	select(A, PVP_MODE_DOVE);
-	EXPECT_EQ(PvpResult::RefuseSecure, engine.evaluate(action(A, B), now).result);
+	EXPECT_EQ(PvpResult::Ok, engine.evaluate(action(A, B), now).result);
+	EXPECT_EQ(PvpResult::RefuseSecure, engine.evaluate(action(A, D), now).result);
 }
 
 TEST_F(PvpScenarioTest, T15_YellowHandAttacksRedSkull) {
@@ -765,8 +879,9 @@ TEST_F(PvpScenarioTest, T47_HealerOfKillerGetsAssistShare) {
 	select(A, PVP_MODE_RED_FIST);
 	ASSERT_EQ(PvpResult::Ok, hit(A, B).result);
 	select(D, PVP_MODE_RED_FIST);
+	view.party = { { A, 1 }, { D, 1 } };
 	ASSERT_TRUE(engine.tryJoin(D, A, tactics(D), now));
-	ASSERT_TRUE(engine.trySupport(D, A, now));
+	ASSERT_TRUE(engine.trySupport(D, A, tactics(D).mode, now));
 	advance(4 * minute);
 	ASSERT_EQ(PvpResult::Ok, hit(A, B).result);
 
@@ -781,8 +896,9 @@ TEST_F(PvpScenarioTest, T48_HealerOfVictimGetsNoShare) {
 	select(F, PVP_MODE_YELLOW_HAND);
 	ASSERT_EQ(PvpResult::Ok, hit(A, B, 70).result);
 	ASSERT_EQ(PvpResult::Ok, hit(D, B, 30).result);
+	view.party = { { B, 1 }, { F, 1 } };
 	ASSERT_TRUE(engine.tryJoin(F, B, tactics(F), now));
-	ASSERT_TRUE(engine.trySupport(F, B, now));
+	ASSERT_TRUE(engine.trySupport(F, B, tactics(F).mode, now));
 
 	const auto result = kill(B);
 	EXPECT_EQ(2, result.shares.size());
@@ -852,6 +968,7 @@ TEST_F(PvpScenarioTest, T53_OutsiderCannotPushUntilJoining) {
 	EXPECT_TRUE(engine.canPush(E, C, now));
 
 	select(E, PVP_MODE_RED_FIST);
+	view.party = { { A, 1 }, { E, 1 } };
 	ASSERT_TRUE(engine.tryJoin(E, A, tactics(E), now));
 	EXPECT_TRUE(engine.canPush(E, B, now));
 }
@@ -909,6 +1026,22 @@ TEST_F(PvpScenarioTest, T57_SecureOnRefusesUnmarkedTarget) {
 	EXPECT_EQ(PvpResult::RefuseSecure, hit(A, B).result);
 	EXPECT_TRUE(nothingRecordedFor(A));
 	EXPECT_TRUE(nothingRecordedFor(B));
+}
+
+TEST_F(PvpScenarioTest, R56_TurningSecureOnKeepsAnOpenFight) {
+	playT56();
+	setSecure(A, true);
+	ASSERT_TRUE(tactics(A).secure);
+
+	// A opened the fight with secure off; turning secure on does not stop A attacking B.
+	advance(30 * second);
+	EXPECT_EQ(PvpResult::Ok, hit(A, B).result);
+	// Other unmarked players stay protected.
+	EXPECT_EQ(PvpResult::RefuseSecure, hit(A, C).result);
+	// Once the fight has ended, secure mode protects B again.
+	advance(minute);
+	EXPECT_FALSE(engine.hasLiveEdge(A, B, now));
+	EXPECT_EQ(PvpResult::RefuseSecure, hit(A, B).result);
 }
 
 TEST_F(PvpScenarioTest, T58_SecureOffAreaCannotOpenAggression) {
@@ -1082,7 +1215,7 @@ TEST_F(PvpScenarioTest, R22_FramesDoNotChangeAnyDecision) {
 		results.emplace_back(walkInto(E, A).result);
 		results.emplace_back(area(B, { A, E })[1].result);
 		results.emplace_back(engine.canPush(C, A, now) ? PvpResult::Ok : PvpResult::RefuseProtected);
-		results.emplace_back(engine.canSupport(C, A, now) ? PvpResult::Ok : PvpResult::RefuseProtected);
+		results.emplace_back(engine.canSupport(C, A, tactics(C).mode, now) ? PvpResult::Ok : PvpResult::RefuseProtected);
 		return results;
 	};
 	const auto withFrames = play();
@@ -1217,6 +1350,25 @@ TEST_F(PvpScenarioTest, R76_PartyMembersCannotTargetBlockOrAreaHitEachOther) {
 	EXPECT_TRUE(nothingRecordedFor(A));
 }
 
+TEST_F(PvpScenarioTest, R81_OpeningAFightWithoutHarmIsNoPartInTheKill) {
+	select(A, PVP_MODE_RED_FIST);
+	select(D, PVP_MODE_RED_FIST);
+	select(E, PVP_MODE_RED_FIST);
+	// D and E target B from a distance: both fights open, nobody is harmed yet.
+	ASSERT_EQ(PvpResult::Ok, engine.tryHarm(action(D, B), now).result);
+	ASSERT_EQ(PvpResult::Ok, engine.tryHarm(action(E, B), now).result);
+	EXPECT_TRUE(engine.hasLiveEdge(D, B, now));
+	EXPECT_EQ(SKULL_WHITE, engine.globalSkull(D, now));
+	// E then paralyses B: a debuff takes part in the kill.
+	engine.recordHarm(E, B, now);
+	ASSERT_EQ(PvpResult::Ok, hit(A, B).result);
+
+	const auto result = kill(B);
+	EXPECT_DOUBLE_EQ(1.0, shareOf(result, A));
+	EXPECT_DOUBLE_EQ(0.0, shareOf(result, D));
+	EXPECT_DOUBLE_EQ(engine.getRules().assistWeight, shareOf(result, E));
+}
+
 TEST_F(PvpScenarioTest, R81_EveryoneWithAnEdgeInTheLastFiveMinutesTakesPart) {
 	select(A, PVP_MODE_RED_FIST);
 	select(D, PVP_MODE_RED_FIST);
@@ -1290,12 +1442,13 @@ TEST_F(PvpScenarioTest, R30_RepeatedRedFistHitsStayUnjustified) {
 	EXPECT_FALSE(hit(A, B).justified);
 }
 
-TEST_F(PvpScenarioTest, R53_YellowHandWithSecureOnCannotContinueAgainstUnmarkedVictim) {
+TEST_F(PvpScenarioTest, R56_YellowHandWithSecureOnContinuesAgainstUnmarkedVictim) {
 	select(A, PVP_MODE_RED_FIST);
 	ASSERT_EQ(PvpResult::Ok, hit(A, B).result);
 	select(A, PVP_MODE_YELLOW_HAND);
 	setSecure(A, true);
-	EXPECT_EQ(PvpResult::RefuseSecure, hit(A, B).result);
+	EXPECT_EQ(PvpResult::Ok, hit(A, B).result);
+	EXPECT_EQ(PvpResult::RefuseSecure, hit(A, C).result);
 	// Indirect harm still reaches B: the pair is open (R-17).
 	EXPECT_EQ(PvpResult::Ok, area(A, { B })[0].result);
 }

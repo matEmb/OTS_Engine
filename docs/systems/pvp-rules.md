@@ -64,6 +64,11 @@ The specification leaves these points open. The code settles them as follows:
 - **Damage over time:** ticks are not judged again and do not extend a fight. They
   count toward kill shares and never get Wheel of Destiny bonuses (R-80). Summon
   hits get none either, because their attacker is the summon, not the player.
+- **Healing (R-70a, R-71):** a helper outside the fight is judged by hand mode,
+  which `PvpService` passes to the engine. White hand helps a harmed (damaged or
+  blocked) unmarked teammate; yellow hand also helps skulled players and joins a
+  teammate's fight by healing; red fist helps anyone. Helping a PZ-blocked player
+  PZ-blocks the helper.
 - **Walls (R-60a):** a wall blocks whom its owner's body would block, in the
   owner's mode at casting time (`judgeWall`, `PvpSource::Block`). A refused step
   opens the fight and gives the PZ block of a body block; the field rules do not

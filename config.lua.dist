@@ -62,7 +62,7 @@ loginProtectionTime = 10 * 1000
 -- NOTE: pvpAssistWeight: unjustified points for helping an unjustified kill without dealing damage
 -- NOTE: pvpMaxFullParticipants: up to this many damage dealers share one kill, more of them share this many kills
 -- NOTE: pvpSupportRule: who may heal or buff a fighting player for free, the others become part of the fight or are
---       refused. "same-side", "any-aggression" or "retail"
+--       refused. "same-side" (the helper's side, or what the hand mode allows), "any-aggression" or "retail"
 -- NOTE: pvpFramesEnabled: coloured frames around fighting players
 -- NOTE: pvpFieldHurtsCaster: a player's own fire, poison and energy fields hurt them too (always on in pvp-enforced worlds)
 pvpDamagePercent = 50

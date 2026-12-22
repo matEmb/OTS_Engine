@@ -7112,7 +7112,10 @@ void Game::playerSetAttackedCreature(uint32_t playerId, uint32_t creatureId) {
 		return;
 	}
 
-	player->setAttackedCreature(attackCreature);
+	// Choosing a player as target is an attack (R-16): it opens the fight at once, from any distance.
+	if (player->setAttackedCreature(attackCreature) && attackCreature->getPlayer()) {
+		(void)pvp().tryHarm(player, attackCreature, PvpSource::Direct);
+	}
 	player->updateCreatureWalk();
 }
 

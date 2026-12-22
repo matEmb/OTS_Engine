@@ -349,8 +349,10 @@ PvpDecision PvpEngine::evaluate(const PvpAction &action, int64_t now) const {
 		case PvpSource::Direct:
 		case PvpSource::Debuff:
 			// R-56: with secure mode on, a chosen target must be justified and allowed by the mode table.
-			// With it off, anyone outside party and guild may be chosen.
-			if (action.secure && !(decision.justified && modeAllows(action.mode, attacker, victim, now))) {
+			// With it off, anyone outside party and guild may be chosen. A fight already open between them
+			// (the victim's edge makes the attack justified, the attacker's own edge continues it) stays
+			// open whatever the switch says.
+			if (action.secure && !hasLiveEdge(attacker, victim, now) && !(decision.justified && modeAllows(action.mode, attacker, victim, now))) {
 				decision.result = PvpResult::RefuseSecure;
 				return decision;
 			}
@@ -422,6 +424,7 @@ void PvpEngine::record(const PvpAction &action, const PvpDecision &decision, boo
 	}
 	participation.lastAt = now;
 	participation.unjustified = participation.unjustified || !decision.justified;
+	participation.harmed = participation.harmed || action.source == PvpSource::Block || action.source == PvpSource::Debuff;
 
 	const auto blockUntil = now + m_rules.logoutBlockMs;
 	extendLogoutBlock(attacker, blockUntil);
@@ -475,6 +478,7 @@ void PvpEngine::recordDamage(uint32_t attacker, uint32_t victim, uint32_t amount
 		return;
 	}
 
+	it->second.harmed = true;
 	// One bucket per second bounds the history to the length of the death window.
 	auto &damage = it->second.damage;
 	if (!damage.empty() && now - damage.back().first < secondMs) {
@@ -487,6 +491,16 @@ void PvpEngine::recordDamage(uint32_t attacker, uint32_t victim, uint32_t amount
 	}
 }
 
+void PvpEngine::recordHarm(uint32_t attacker, uint32_t victim, int64_t now) {
+	const auto victimIt = m_participants.find(victim);
+	if (victimIt == m_participants.end()) {
+		return;
+	}
+	if (const auto it = victimIt->second.find(attacker); it != victimIt->second.end() && now - it->second.lastAt <= m_rules.deathWindowMs) {
+		it->second.harmed = true;
+	}
+}
+
 void PvpEngine::castField(uint32_t caster, PvpMode_t mode, int64_t now) {
 	// R-14: only a field cast in red fist, even if nobody is hit. On an Optional world fields cannot hurt players.
 	if (m_rules.world == PvpWorld::Optional || mode != PVP_MODE_RED_FIST) {
@@ -495,32 +509,104 @@ void PvpEngine::castField(uint32_t caster, PvpMode_t mode, int64_t now) {
 	extendPzBlock(caster, now + m_rules.logoutBlockMs);
 }
 
-bool PvpEngine::canSupport(uint32_t helper, uint32_t target, int64_t now) const {
-	if (helper == target || m_rules.supportRule == PvpSupportRule::Retail || !inAggression(target, now)) {
-		return true;
-	}
-	if (hasLiveEdge(helper, target, now) || hasLiveEdge(target, helper, now)) {
-		return false;
-	}
-	if (m_rules.supportRule == PvpSupportRule::AnyAggression) {
-		return inAggression(helper, now);
-	}
-
+bool PvpEngine::attackedByOpponent(uint32_t target, int64_t now) const {
 	const auto opponents = opponentsOf(target, now);
-	return hasJoined(helper, target, now) || std::ranges::any_of(opponents, [&](uint32_t opponent) {
-		return hasLiveEdge(helper, opponent, now);
+	return std::ranges::any_of(opponents, [&](uint32_t opponent) {
+		return hasLiveEdge(opponent, target, now);
 	});
 }
 
-bool PvpEngine::trySupport(uint32_t helper, uint32_t target, int64_t now) {
-	if (!canSupport(helper, target, now)) {
+bool PvpEngine::harmedByOpponent(uint32_t target, int64_t now) const {
+	const auto victimIt = m_participants.find(target);
+	if (victimIt == m_participants.end()) {
 		return false;
 	}
-	if (helper == target || !inAggression(target, now)) {
+	return std::ranges::any_of(victimIt->second, [&](const auto &entry) {
+		return entry.second.harmed && hasLiveEdge(entry.first, target, now);
+	});
+}
+
+PvpEngine::SupportKind PvpEngine::supportKind(uint32_t helper, uint32_t target, PvpMode_t mode, int64_t now) const {
+	if (helper == target || m_rules.supportRule == PvpSupportRule::Retail || !inAggression(target, now)) {
+		return SupportKind::Free;
+	}
+	// Healing someone you fight helps nobody against you: allowed, and it changes nothing.
+	if (hasLiveEdge(helper, target, now) || hasLiveEdge(target, helper, now)) {
+		return SupportKind::Free;
+	}
+	if (m_rules.supportRule == PvpSupportRule::AnyAggression) {
+		return inAggression(helper, now) ? SupportKind::Support : SupportKind::Refused;
+	}
+
+	// Already on the target's side: any mode may help.
+	const auto opponents = opponentsOf(target, now);
+	if (hasJoined(helper, target, now) || std::ranges::any_of(opponents, [&](uint32_t opponent) { return hasLiveEdge(helper, opponent, now); })) {
+		return SupportKind::Support;
+	}
+
+	// R-70a: an outsider's mode decides. An unmarked party or guild member under attack can be defended.
+	const bool defendsAlly = isAlly(helper, target) && !isMarked(target, now);
+	switch (mode) {
+		case PVP_MODE_WHITE_HAND:
+			// Only once an attacker really damaged or blocked them; this joins nobody.
+			return defendsAlly && harmedByOpponent(target, now) ? SupportKind::Support : SupportKind::Refused;
+		case PVP_MODE_YELLOW_HAND:
+			if (isMarked(target, now)) {
+				return SupportKind::Support;
+			}
+			return defendsAlly && attackedByOpponent(target, now) ? SupportKind::Join : SupportKind::Refused;
+		case PVP_MODE_RED_FIST:
+			return defendsAlly && attackedByOpponent(target, now) ? SupportKind::Join : SupportKind::Support;
+		default:
+			return SupportKind::Refused; // dove helps only inside its own fight
+	}
+}
+
+void PvpEngine::joinAttackersByHealing(uint32_t helper, uint32_t target, PvpMode_t mode, int64_t now) {
+	// R-70a: the helper enters the fight against every attacker of the target they may justly attack.
+	// That gives the helper a yellow skull for those attackers but never a skull of their own. The PZ
+	// block comes only from healing a PZ-blocked player (trySupport).
+	std::vector<uint32_t> joined;
+	for (const auto opponent : opponentsOf(target, now)) {
+		if (!hasLiveEdge(opponent, target, now)) {
+			continue;
+		}
+		const PvpAction action { helper, opponent, PvpSource::Direct, mode, mode != PVP_MODE_RED_FIST };
+		auto decision = evaluate(action, now);
+		if (decision.result != PvpResult::Ok || !decision.justified) {
+			continue;
+		}
+		decision.pzBlock = false;
+		record(action, decision, true, now);
+		joined.emplace_back(opponent);
+	}
+	if (!joined.empty()) {
+		auto &side = m_states[helper].joinedSides[target];
+		side.insert(side.end(), joined.begin(), joined.end());
+	}
+}
+
+bool PvpEngine::canSupport(uint32_t helper, uint32_t target, PvpMode_t mode, int64_t now) const {
+	return supportKind(helper, target, mode, now) != SupportKind::Refused;
+}
+
+bool PvpEngine::trySupport(uint32_t helper, uint32_t target, PvpMode_t mode, int64_t now) {
+	const auto kind = supportKind(helper, target, mode, now);
+	if (kind == SupportKind::Refused) {
+		return false;
+	}
+	if (kind == SupportKind::Free) {
 		return true;
 	}
 
+	if (kind == SupportKind::Join) {
+		joinAttackersByHealing(helper, target, mode, now);
+	}
 	extendLogoutBlock(helper, now + m_rules.logoutBlockMs);
+	// Helping a player who is PZ-blocked (an aggressor) PZ-blocks the helper; defending does not.
+	if (isPzBlocked(target, now)) {
+		extendPzBlock(helper, now + m_rules.logoutBlockMs);
+	}
 	auto &state = m_states[helper];
 	if (now >= state.supportedUntil) {
 		m_dirty.emplace(helper);
@@ -531,8 +617,9 @@ bool PvpEngine::trySupport(uint32_t helper, uint32_t target, int64_t now) {
 }
 
 bool PvpEngine::tryJoin(uint32_t joiner, uint32_t target, const PvpTactics &tactics, int64_t now) {
+	// R-72: only a party or guild member's fight can be joined.
 	const auto opponents = opponentsOf(target, now);
-	if (joiner == target || opponents.empty() || m_view.inProtectionZone(joiner) || hasLiveEdge(joiner, target, now) || hasLiveEdge(target, joiner, now)) {
+	if (joiner == target || !isAlly(joiner, target) || opponents.empty() || m_view.inProtectionZone(joiner) || hasLiveEdge(joiner, target, now) || hasLiveEdge(target, joiner, now)) {
 		return false;
 	}
 
@@ -597,9 +684,10 @@ PvpDeathResult PvpEngine::judgeDeath(uint32_t victim, int64_t now) {
 			}
 		}
 
-		// R-63, R-81: blocks and debuffs without damage.
-		for (const auto player : victimIt->second | std::views::keys) {
-			if (isCharged(player)) {
+		// R-63, R-81: blocks and debuffs without damage. Only opening the fight (targeting from a
+		// distance, joining) is no part in the kill.
+		for (const auto &[player, participation] : victimIt->second) {
+			if (participation.harmed && isCharged(player)) {
 				addAssistant(player);
 			}
 		}

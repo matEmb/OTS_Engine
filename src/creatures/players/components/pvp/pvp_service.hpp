@@ -81,6 +81,8 @@ public:
 	[[nodiscard]] ReturnValue canHarm(const std::shared_ptr<Creature> &attacker, const std::shared_ptr<Creature> &target, PvpSource source) const;
 	/// `ownerGuid` names the attacker when the creature is gone, for example a field owner who logged out.
 	void recordDamage(const std::shared_ptr<Creature> &attacker, uint32_t ownerGuid, const std::shared_ptr<Creature> &target, int32_t amount);
+	/// An aggressive condition reached the target without damage.
+	void recordHarm(const std::shared_ptr<Creature> &attacker, const std::shared_ptr<Creature> &target);
 	/// Percent of the PvE damage a player takes from another player or their summon.
 	[[nodiscard]] uint8_t damagePercent(const std::shared_ptr<Creature> &attacker, uint32_t ownerGuid, const std::shared_ptr<Creature> &target) const;
 
