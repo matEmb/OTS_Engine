@@ -1,0 +1,367 @@
+# PvP rules: current behaviour
+
+How PvP works on the current build: Open PvP world (`worldType = "expert-pvp"`), `pvpSupportRule = "same-side"`. Checked against the code, not only SPEC.md. The last section lists the places where the build may not match what you expect.
+
+---
+
+## 1. Basic terms
+
+| Term | Meaning |
+|---|---|
+| **Edge (A → B)** | A record that A did something harmful to B: hit, block, debuff, join, or choosing B as target. It lasts **60 s after A's last harmful action on B**. Each direction has its own timer. |
+| **In aggression** | The player has at least one live edge, given or received. |
+| **Fight (situation)** | All players connected by live edges. A–B plus B–C is one fight with A, B and C. |
+| **Pair opened** | A and B have a live edge in either direction. |
+| **Marked** | Has a skull everyone sees: white, red or black. |
+| **Justified attack** | Gives no white skull and no unjustified points (see section 2). |
+| **Logout block** | Can't log out. 60 s after the last harmful action given or received. |
+| **PZ block** | Can't enter a protection zone, including by teleport, boat or door. 60 s, but only some players get it (see section 4). |
+
+**Who PvP never touches:**
+
+- **Staff**: no edges, never blocked, never blocking.
+- **Players under level 7**: can't be attacked; fields don't hurt them; walls and bodies don't block them.
+- **Players in a PZ**: nothing harmful works from a PZ or into a PZ.
+- **Players in their first 10 s after login**: they can't attack, except to hit back at someone who attacked them.
+- **PvP arenas**: everything hits, everything blocks, and nothing is recorded.
+
+---
+
+## 2. Justified or unjustified
+
+An attack by A on B is **justified** only if at least one of these is true:
+
+1. B is marked (white, red or black skull).
+2. B attacked A in the last 60 s (B has a live edge to A).
+3. B killed A unjustified in the last 7 days (A holds revenge; B shows orange to A).
+4. A's and B's guilds are at war.
+5. B attacked A's **party or guild member**, or a player A joined, **while that player was unmarked**. Defending a skulled friend from an unmarked player is unjustified.
+
+Anything else is **unjustified**: A gets a **white skull** and a PZ block, and a kill counts as unjustified.
+
+---
+
+## 3. Fight modes: whom each mode may attack or block
+
+Go through the rows top to bottom; the first row that matches decides.
+
+| Who B is, from A's view | Dove | White hand | Yellow hand | Red fist |
+|---|---|---|---|---|
+| A's party or guild member | No | No | No | No |
+| B attacked A (live edge B → A) | Yes | Yes | Yes | Yes |
+| B attacked A's party or guild member | No | Yes | Yes | Yes |
+| B is marked, or B killed A (orange) | No | No | Yes | Yes |
+| Guild war enemy | No | Yes | Yes | Yes |
+| Anyone else (unmarked, peaceful) | No | No | No | **Yes, gives a white skull** |
+
+This table decides **body blocking, wall blocking and, while secure is on, direct attacks.**
+
+### Secure mode
+
+- **Secure on**: a direct attack (melee, distance, single-target spell or rune, single-target debuff) needs **both**:
+  - it is justified, and
+  - the table above says Yes.
+
+  Otherwise the server answers "Turn secure mode off if you really want to attack unmarked players."
+
+  **Exception:** if A already has an open edge to B, A may keep attacking B. A fight started with secure off continues after secure is turned back on or after a switch to a stricter mode, dove included, until A's edge expires.
+- **Secure off**: A may attack **directly** anyone outside A's party and guild, in any mode. If the attack is unjustified, A gets a white skull and a PZ block.
+- **Secure off never lets area attacks, fields or summons hit new players.** Only red fist does that.
+- **Red fist forces secure off**, and the switch is locked. Leaving red fist keeps secure off until the player turns it on.
+- **Black skull**: can't pick red fist; can't attack, block or area-hit unmarked players. A player who turns black while in red fist is moved to yellow hand with secure on.
+
+---
+
+## 4. PZ block: who gets it
+
+An attacker gets a 60 s PZ block for any harmful action **except** in these cases:
+
+- **Self-defence**: the victim already attacked them.
+- **Defending a party or guild member**: the victim attacked their party or guild member. This counts in white hand, yellow hand and red fist, but **not in dove**.
+- **A field or bomb cast outside red fist**: never gives a PZ block, whoever it hits.
+- **Joining by healing** gives no PZ block by itself (see section 9).
+
+What this means per mode:
+
+- **Dove and white hand**: fighting back or defending gives only a logout block.
+- **Yellow hand**: attacking a skulled player who didn't attack you or your party or guild gives a PZ block, even though it is justified.
+- **Red fist**: same as yellow hand. In addition, a field cast in red fist gives a PZ block **as soon as it is cast**, even if it hits nobody.
+- **Victim**: only a logout block, never a PZ block from being attacked.
+- **Unjustified killer**: 15 min logout block, PZ block and white skull.
+
+---
+
+## 5. Attacks one by one
+
+| Action | Can it start a fight? | Who it hits |
+|---|---|---|
+| **Choosing a target** (battle list or click) | **Yes**, at once, from any distance, with no damage. The edge stays fresh while the target stays chosen. | Follows secure mode and the table |
+| **Melee / distance hit** | Yes (direct) | Same |
+| **Single-target spell or rune** | Yes (direct) | Same |
+| **Single-target debuff** (paralyse, slow, mana drain…) | Yes, judged like a direct attack | Same; also counts as **harm** for kill shares |
+| **Chain spell** | First target: direct, if it is your chosen target. Every jump after that: area rules | |
+| **Area spell, area rune, wave, area debuff** | **Only in red fist** | **Red fist**: everyone outside party and guild, opening a fight with each (unjustified on unmarked players → white skull and PZ block). **Every other mode, secure off included**: only players you **already** have an open pair with. Everyone else is skipped: no damage and nothing recorded. |
+| **Area hitting your own party or guild member** | — | Only if you and that member share a live opponent (friendly fire): damage applies, nothing is recorded. Otherwise skipped. |
+
+**Damage:**
+
+- A player hitting a player does **50%** of normal damage, and **100%** against a black skull.
+- Wheel of Destiny bonuses apply only to the player's own direct hits. **Fields, bombs, damage over time (burning, poison, energy) and summons never get Wheel bonuses.**
+- A player's own field hurts them at 100%.
+
+**Area delay** (players **and** monsters):
+
+- After leaving a PZ, changing floor (stairs, ladder, hole, rope) or being teleported, **area spells, area runes and chain spells are blocked for 1 s.**
+- Melee and single-target spells and runes work at once.
+
+---
+
+## 6. Fields and bombs (fire, poison, energy)
+
+A field remembers the **owner's mode at the moment it was cast**. Changing mode afterwards doesn't affect it.
+
+| Field cast in | Hits | Starts a fight? | PZ block |
+|---|---|---|---|
+| **Red fist** | Everyone outside party and guild who steps on it or stands in it | **Yes**: opens an edge, unjustified on unmarked players (white skull) | **Yes, when cast**, even if it hits nobody; normal PZ rules on hits |
+| **Dove / white / yellow** | Only players already in an open pair with the owner | No | **Never**; its hits give only a logout block |
+
+- **Your own field or bomb hurts you**, on every world type, at 100%. It records nothing: no edge, skull or block.
+- **A new field hits players already standing on its tiles**, the caster included, as if they had just stepped on it.
+- Damage-over-time ticks (burning and so on) are not judged again. The hit that applied them was judged. Their damage still counts toward kill shares.
+- The field keeps working if the owner logs out, and can still cause an unjustified kill.
+- **How the field looks, per viewer:**
+  - Monster or map fields, and your own fields: always active.
+  - Another player's red-fist field: active only once you're already in a fight with the owner. Before that it **looks harmless but still hurts you**.
+  - A field cast in another mode: active if it would hurt you.
+  - An ally's field that would hurt you as friendly fire: active.
+  - Staff and players under level 7: every player-made field looks harmless.
+
+---
+
+## 7. Walls (magic wall, wild growth)
+
+**A wall blocks exactly whom its owner's body would block** (section 8), using the owner's mode **when the wall was cast**.
+
+| Wall owner's mode when cast | Wall blocks |
+|---|---|
+| Dove | **Only the owner**; everyone else walks through |
+| White hand | Players who attacked the owner or the owner's party or guild |
+| Yellow hand | Same as white hand, plus every skulled player |
+| Red fist | Everyone except the owner's party and guild |
+
+- **The owner is always blocked by their own wall.**
+- Party and guild members are never blocked by each other's walls.
+- **Walking into a wall that blocks you is the same as the owner body-blocking you.** It opens or refreshes the edge owner → walker. It gives the **same** PZ block and white skull as a body block, not the softer field rules.
+- In a PvP arena a wall blocks everyone. Staff and players under level 7 are never blocked.
+- **Look:**
+  - Your own walls and monster or map walls: always active.
+  - Another player's wall: active only if it would block you **and** you're already in an open pair with the owner. Otherwise it looks open, but it still blocks you and opens the fight. After that it shows as active.
+- Monster walls are not PvP and always block.
+
+---
+
+## 8. Body blocking (walking into a player)
+
+Two rules, and either one is enough to stop the step.
+
+**Rule 1 (R-60): the blocker's mode decides.** P stands still and M walks into P.
+
+| P's mode | P blocks M when M… | What M gets | What P gets |
+|---|---|---|---|
+| Dove | never | walks through | nothing |
+| White hand | attacked P or P's party or guild | step refused | edge P → M, justified, **no PZ** |
+| Yellow hand | the above, **or is skulled** | step refused | edge P → M, justified; **PZ block unless M attacked P or P's party or guild** |
+| Red fist | is anyone outside P's party and guild | step refused | edge P → M; if M is unmarked: **white skull and PZ block for P** |
+
+- Each refused step attempt counts again. Holding the walk key keeps P's edge, and P's white skull, alive.
+- A black-skulled P can't block an unmarked M; M walks through.
+- M's own mode doesn't matter.
+
+**Rule 2 (R-59): two fighters never walk through each other.** If **both** M and P are in aggression, in any fight and in any mode, M can't step onto P. **This records nothing**: no edge, skull or block.
+
+- It doesn't apply in PZs, no-PvP zones or below level 7, where players still pass through.
+- It doesn't apply to walls.
+- ⚠️ This is the "step 6" rule that still needs confirming.
+
+**Example** (A is white-skulled and attacking B; C is in yellow hand):
+
+- A walks into C or C's wall: refused. C's edge to A opens; C joins the fight against A; C gets a PZ block, because A didn't attack C or C's party or guild.
+- B walks into C: B walks through C while C isn't in a fight. **Once C is in a fight, R-59 stops B too.** That is the pending question.
+- B walks into C's wall: passes. Rule 2 doesn't apply to walls.
+
+---
+
+## 9. Healing and support
+
+This covers healing, buffs, haste, condition removal and mana transfer. Area heals check each player separately and skip those the caster may not help.
+
+**Always allowed, records nothing:**
+
+- Healing yourself.
+- Healing a player who is **not in aggression**.
+- Healing a player **you are fighting**: you have an edge with them in either direction.
+
+**Allowed in every mode, dove included, if you're already on their side:**
+
+- You attack one of their opponents, or you joined their fight.
+
+**Otherwise your mode decides:**
+
+| Healer's mode | May heal | Result |
+|---|---|---|
+| **Dove** | Nobody in someone else's fight | "You are not part of this fight." |
+| **White hand** | An **unmarked party or guild member**, but only after an attacker has **damaged, debuffed or blocked** them | Support only; joins no fight |
+| **Yellow hand** | (a) **Any skulled player**: support only. (b) An **unmarked party or guild member who is being attacked**, even before any damage: the healer **joins the fight** | Join: edge healer → each attacker that the healer may attack **justifiably**. Those attackers see the healer with a yellow skull. No white skull for the healer. |
+| **Red fist** | **Anyone** | Like yellow hand (b) for an unmarked party or guild member under attack; support only for everyone else |
+
+**Costs of a successful heal on someone in a fight** (support or join):
+
+- 60 s logout block.
+- Yellow frame on the healer for everyone in that fight.
+- **PZ block for the healer only if the healed player is PZ-blocked**, which means healing an aggressor. Healing a defender who has no PZ block never gives one.
+- **Assist share**: if the healed player gets an unjustified kill within 5 min, the healer gets 0.5 of a share. Healing the victim never counts.
+
+---
+
+## 10. Joining a fight
+
+There are four ways to enter a fight with a new player:
+
+1. **Direct attack or choosing a target**: any mode with secure off; with secure on, per the table.
+2. **Blocking**: body or wall, per the table.
+3. **Red fist area, field or summon harm.**
+4. **Joining a party or guild member's fight**, either from the menu or by healing.
+
+### Join Aggression (menu, packet 0x8E)
+
+- **Only on a member of your party or guild who is in a fight.** Nobody else's fight can be joined.
+- You get an edge to **every** opponent of that player, as if you had attacked each one.
+- **All or nothing**: refused if even one of them isn't allowed.
+- Also refused if you stand in a PZ, already have an edge with that player, or any of their opponents is protected (PZ, level).
+
+| Your setting | You can join against |
+|---|---|
+| **Secure on**: every resulting attack must be justified and allowed | **Dove**: only players who attacked you. **White hand**: players who attacked your party or guild (no PZ). **Yellow hand**: also skulled players (PZ unless they attacked your party or guild first). **Red fist**: secure is always off, see below. |
+| **Secure off** | Everyone outside your party and guild. Unjustified edges give a white skull and PZ block. |
+
+- A join gives a logout block, plus the normal PZ and white skull rules for each edge.
+- ⚠️ **The client has never shown the "Join Aggression" option.** The server handles the packet, but the client's own condition for showing the option is unknown. Joining by healing works without it.
+
+### Joining by healing
+
+See section 9: yellow hand and red fist, unmarked party or guild member under attack. It joins only against the attackers you may justly attack. No white skull, and no PZ unless the healed player is PZ-blocked.
+
+---
+
+## 11. Summons
+
+- A summon remembers the owner's **mode when it was summoned**.
+- **Red fist summon**: attacks anyone outside the owner's party and guild, and opens fights for the owner.
+- **Other modes**: attacks only players the owner already has an open pair with.
+- A summon's hits count as the owner's harm: they refresh the owner's edges and blocks, but they are not direct attacks.
+- Summon damage gets **no Wheel bonus**, and is 50% against players.
+- **Attacking a player's summon is attacking its owner**: you get an edge to the owner, with the same secure and table rules.
+- Summons of your party or guild members can't be attacked.
+- You may kill your own summon only in yellow hand or red fist.
+
+---
+
+## 12. Pushing
+
+- You **can't push a player who is in a fight unless you're part of that same fight** (connected by edges).
+- Players who aren't fighting can be pushed normally.
+- Staff can always push.
+- If frames are off for the world, the restriction is off too.
+
+---
+
+## 13. Frames (what each viewer sees)
+
+| Frame | You see it on T when |
+|---|---|
+| **Yellow** | T is you and you're in a fight; or you and T have an edge, either direction; or T is helping in your fight (60 s after their last heal) |
+| **Orange** | T fights a member of your party or guild, and has no edge with you |
+| **Brown** | T is in a fight you're not part of |
+| none | T is not in a fight, or is in your fight with no edge to you |
+
+Frames show **both** sides of a fight from the first action, whoever started it. They disappear when the last edge expires. They are visual only; no rule reads them.
+
+---
+
+## 14. Skulls
+
+| Skull | Seen by | When | Ends |
+|---|---|---|---|
+| **White** | everyone | an unjustified harmful action | When the logout block ends; refreshed by each unjustified action. 15 min after an unjustified kill. |
+| **Yellow** | only the marked player M | an unmarked T attacks M while M is marked, or while T has revenge on M; also when a healer joins against M | when T's edge to M expires (60 s) |
+| **Orange** | the victim, and the killer about themself | unjustified kill | 7 days per kill, or when the victim kills the killer (removes the oldest) |
+| **Red** | everyone | 3 per day / 5 per week / 10 per month unjustified kills | 30 days, restarted by each new point |
+| **Black** | everyone | while red: 6 / 10 / 20 | 45 days; full drop; respawn with 40 HP and 0 mana; takes 100% PvP damage |
+| **Green** | party members, and guild members during a war | membership | — |
+
+---
+
+## 15. When a fight ends
+
+- **Each edge expires 60 s after the last harmful action in that direction.** This includes a target that stays chosen, a refused step into a blocker or wall, field and summon hits, and a join.
+- When the last edge of a player expires:
+  - frames go;
+  - yellow skulls go;
+  - the white skull ends with the logout block;
+  - the PZ block ends on its own timer.
+- If a middle player drops out, the fight splits into two.
+- **Death** removes all of the dead player's edges at once. A white skull on the dead player ends; red and black stay.
+- Changing mode or secure doesn't end a fight. Skulls and blocks already earned stay.
+
+---
+
+## 16. Unjustified kills
+
+At death, the server looks back over **the last 5 minutes**. A player is charged if **all** of these are true:
+
+1. They had an edge into the victim in that window.
+2. They **actually took part**:
+   - dealt damage; or
+   - blocked the victim (body or wall); or
+   - debuffed the victim (paralyse or another harmful condition); or
+   - healed or helped one of the killers.
+3. **At least one** of their actions on the victim in that window was unjustified. An edge that was unjustified stays unjustified even if the victim fights back later.
+4. They are not at guild war with the victim.
+
+**Not a part in the kill:**
+
+- Only choosing the victim as target from a distance.
+- Only joining.
+- Healing the victim.
+
+**Shares:**
+
+- Up to 5 damage dealers split **one kill** by damage.
+- With more than 5, they split **5 kills**, nobody above one full share.
+- Each assistant without damage adds 0.5.
+- The total for one death is capped at 5.
+
+Each charged player gets an orange skull toward the victim for 7 days. Damage dealers also get the 15 min white skull, logout block and PZ block.
+
+---
+
+## 17. Monsters
+
+Monsters are **not** part of PvP: no edges, skulls or frames.
+
+- **The 1 s area delay applies to monsters too.**
+- Monster fields and walls always look active, and hurt or block everyone.
+- Monster attacks on players are not limited by any of these rules.
+- A summon owned by a player is treated as its owner (section 11).
+
+---
+
+## Things that may not match what you expect
+
+1. **Dove walls block nobody except their owner.** Walls follow the body-block table, and dove never blocks.
+2. **A party or guild member can't push their own fighting teammate** until they join the fight. The rule is "only from the same fight", so it applies to allies too.
+3. **R-59 (step 6)**: once C is in any fight, B, who is also fighting, can't walk through C either. This is still waiting for confirmation.
+4. **Healing your own opponent** is allowed in both directions: the attacker may heal the victim, and the victim may heal the attacker.
+5. **White hand can't heal a teammate if the attacker has only targeted them** and hasn't yet damaged, debuffed or blocked them. Only yellow hand and red fist can.
+6. **Joining by healing never gives the healer a white skull.** It skips attackers it couldn't justly attack, and doesn't refuse the heal.
+7. **The Join Aggression menu option never shows** in the client. The server side works.
