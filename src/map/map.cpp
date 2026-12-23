@@ -785,12 +785,20 @@ void Map::moveCreature(const std::shared_ptr<Creature> &creature, const std::sha
 	}
 
 	// send to client
+	const bool refreshOldTile = oldTile->getThingCount() > 8;
 	size_t i = 0;
 	for (const auto* player : playerSpectators) {
 		// Use the correct stackpos
 		const int32_t stackpos = oldStackPosVector[i++];
 		if (stackpos != -1) {
 			player->sendCreatureMove(creature, newPos, newTile->getClientIndexOfCreature(player, creature), oldPos, stackpos, teleport);
+
+			// The client keeps at most 10 things per tile, so a crowded tile must be resent as soon as one leaves.
+			// This cannot wait for postRemoveNotification: it is deferred during movement commits, and further moves
+			// off this tile would then reference creatures the client was never told about.
+			if (refreshOldTile) {
+				player->sendUpdateTile(oldTile, oldPos);
+			}
 		}
 	}
 
