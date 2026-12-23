@@ -481,6 +481,13 @@ public:
 	bool isOffline() const {
 		return (getID() == 0);
 	}
+	// A player bot is a server-driven character logged in without a client (Game.createPlayerBot).
+	bool isPlayerBot() const {
+		return playerBot;
+	}
+	void setPlayerBot(bool value) {
+		playerBot = value;
+	}
 	void disconnect() const;
 
 	uint32_t getIP() const;
@@ -1890,6 +1897,7 @@ private:
 	mutable bool m_hasPendingImbuementTrackerUpdate = false;
 	mutable uint64_t m_pendingImbuementTrackerEventId = 0;
 	bool shouldForceLogout = true;
+	bool playerBot = false;
 	bool connProtected = false;
 
 	// Hazard system

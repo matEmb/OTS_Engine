@@ -263,6 +263,9 @@ class PlayerFunctions {
 
 	static int luaPlayerIsPzLocked(lua_State* L);
 	static int luaPlayerIsOffline(lua_State* L);
+	static int luaPlayerIsPlayerBot(lua_State* L);
+	static int luaPlayerAutoWalk(lua_State* L);
+	static int luaPlayerCastSpell(lua_State* L);
 
 	static int luaPlayerGetClient(lua_State* L);
 

@@ -13,6 +13,7 @@
 #include "creatures/monsters/monster.hpp"
 #include "creatures/monsters/monsters.hpp"
 #include "creatures/npcs/npc.hpp"
+#include "creatures/players/components/pvp/pvp_service.hpp"
 #include "creatures/players/player.hpp"
 #include "game/functions/game_reload.hpp"
 #include "game/game.hpp"
@@ -20,6 +21,7 @@
 #include "game/scheduling/dispatcher.hpp"
 #include "io/io_bosstiary.hpp"
 #include "io/iobestiary.hpp"
+#include "io/iologindata.hpp"
 #include "items/item.hpp"
 #include "lua/callbacks/events_callbacks.hpp"
 #include "lua/creature/events.hpp"
@@ -87,6 +89,7 @@ void GameFunctions::init(lua_State* L) {
 	Lua::registerMethod(L, "Game", "hasDistanceEffect", GameFunctions::luaGameHasDistanceEffect);
 	Lua::registerMethod(L, "Game", "hasEffect", GameFunctions::luaGameHasEffect);
 	Lua::registerMethod(L, "Game", "getOfflinePlayer", GameFunctions::luaGameGetOfflinePlayer);
+	Lua::registerMethod(L, "Game", "createPlayerBot", GameFunctions::luaGameCreatePlayerBot);
 	Lua::registerMethod(L, "Game", "getNormalizedPlayerName", GameFunctions::luaGameGetNormalizedPlayerName);
 	Lua::registerMethod(L, "Game", "getNormalizedGuildName", GameFunctions::luaGameGetNormalizedGuildName);
 
@@ -837,6 +840,58 @@ int GameFunctions::luaGameGetOfflinePlayer(lua_State* L) {
 		Lua::setMetatable(L, -1, "Player");
 	}
 
+	return 1;
+}
+
+int GameFunctions::luaGameCreatePlayerBot(lua_State* L) {
+	// Game.createPlayerBot(name[, position])
+	// Logs an existing database character into the world without a client connection.
+	// The bot is a regular Player: it can be attacked, dies and is saved like any player.
+	if (!Lua::isString(L, 1)) {
+		lua_pushnil(L);
+		return 1;
+	}
+
+	const auto name = Lua::getString(L, 1);
+	if (const auto &online = g_game().getPlayerByName(name)) {
+		// Never hand a human character to a bot script, even one whose client has disconnected.
+		if (!online->isPlayerBot() || online->getClient()) {
+			lua_pushnil(L);
+			return 1;
+		}
+		Lua::pushUserdata<Player>(L, online);
+		Lua::setMetatable(L, -1, "Player");
+		return 1;
+	}
+
+	const auto player = std::make_shared<Player>(nullptr);
+	if (!IOLoginData::loadPlayerByName(player, name, false)) {
+		g_logger().warn("[{}] Player bot '{}' could not be loaded from the database", __FUNCTION__, name);
+		lua_pushnil(L);
+		return 1;
+	}
+
+	player->setPlayerBot(true);
+	g_game().pvp().restoreTactics(player, false);
+
+	// Extended placement lets several bots share a spawn tile, landing on free neighbours.
+	// An explicit position never falls back to the temple: the caller retries elsewhere instead.
+	bool placed = false;
+	if (Lua::isTable(L, 2)) {
+		placed = g_game().placeCreature(player, Lua::getPosition(L, 2), true);
+	} else {
+		placed = g_game().placeCreature(player, player->getLoginPosition(), true) || g_game().placeCreature(player, player->getTemplePosition(), false, true);
+	}
+	if (!placed) {
+		g_logger().debug("[{}] Player bot '{}' could not be placed", __FUNCTION__, name);
+		lua_pushnil(L);
+		return 1;
+	}
+
+	g_game().pvp().onLogin(player);
+
+	Lua::pushUserdata<Player>(L, player);
+	Lua::setMetatable(L, -1, "Player");
 	return 1;
 }
 

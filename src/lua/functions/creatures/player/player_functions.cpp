@@ -394,6 +394,9 @@ void PlayerFunctions::init(lua_State* L) {
 	Lua::registerMethod(L, "Player", "getFreeBackpackSlots", PlayerFunctions::luaPlayerGetFreeBackpackSlots);
 
 	Lua::registerMethod(L, "Player", "isOffline", PlayerFunctions::luaPlayerIsOffline);
+	Lua::registerMethod(L, "Player", "isPlayerBot", PlayerFunctions::luaPlayerIsPlayerBot);
+	Lua::registerMethod(L, "Player", "autoWalk", PlayerFunctions::luaPlayerAutoWalk);
+	Lua::registerMethod(L, "Player", "castSpell", PlayerFunctions::luaPlayerCastSpell);
 
 	Lua::registerMethod(L, "Player", "openMarket", PlayerFunctions::luaPlayerOpenMarket);
 
@@ -4128,6 +4131,72 @@ int PlayerFunctions::luaPlayerIsOffline(lua_State* L) {
 		Lua::pushBoolean(L, true);
 	}
 
+	return 1;
+}
+
+int PlayerFunctions::luaPlayerIsPlayerBot(lua_State* L) {
+	// player:isPlayerBot()
+	const auto &player = Lua::getUserdataShared<Player>(L, 1, "Player");
+	Lua::pushBoolean(L, player && player->isPlayerBot());
+	return 1;
+}
+
+int PlayerFunctions::luaPlayerAutoWalk(lua_State* L) {
+	// player:autoWalk(directions)
+	// Walks the given direction list exactly like a client map-click, honouring speed and conditions.
+	static constexpr size_t maxAutoWalkSteps = 255;
+
+	const auto &player = Lua::getUserdataShared<Player>(L, 1, "Player");
+	if (!player || !Lua::isTable(L, 2)) {
+		Lua::pushBoolean(L, false);
+		return 1;
+	}
+
+	std::vector<Direction> directions;
+	lua_pushnil(L);
+	while (lua_next(L, 2) != 0) {
+		if (!Lua::isNumber(L, -1) || directions.size() >= maxAutoWalkSteps) {
+			lua_pop(L, 2);
+			Lua::pushBoolean(L, false);
+			return 1;
+		}
+		const auto direction = Lua::getNumber<int32_t>(L, -1);
+		if (direction < DIRECTION_NORTH || direction > DIRECTION_LAST) {
+			lua_pop(L, 2);
+			Lua::pushBoolean(L, false);
+			return 1;
+		}
+		directions.emplace_back(static_cast<Direction>(direction));
+		lua_pop(L, 1);
+	}
+
+	if (directions.empty()) {
+		Lua::pushBoolean(L, false);
+		return 1;
+	}
+
+	g_game().playerAutoWalk(player->getID(), directions);
+	Lua::pushBoolean(L, true);
+	return 1;
+}
+
+int PlayerFunctions::luaPlayerCastSpell(lua_State* L) {
+	// player:castSpell(words)
+	// Casts an instant spell through the normal player path: vocation, level, mana, cooldowns and spell words.
+	const auto &player = Lua::getUserdataShared<Player>(L, 1, "Player");
+	if (!player || !Lua::isString(L, 2)) {
+		Lua::pushBoolean(L, false);
+		return 1;
+	}
+
+	std::string words = Lua::getString(L, 2);
+	if (g_spells().playerSaySpell(player, words) != TALKACTION_BREAK) {
+		Lua::pushBoolean(L, false);
+		return 1;
+	}
+
+	player->saySpell(TALKTYPE_SAY, words, false);
+	Lua::pushBoolean(L, true);
 	return 1;
 }
 

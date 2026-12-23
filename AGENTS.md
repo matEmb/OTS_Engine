@@ -15,6 +15,11 @@ The global Git, commit, PR, C++ header, exception, and documentation policies ap
 - Validate player-entered money as finite, positive, integral, and within the accepted range before monetary bindings or mutations. Exercise rejected values and successful operations; preserve explicitly supported nonnumeric commands such as `all`.
 - Game Store offer IDs must match the advertised registered item, mount, or outfit, and quantity fields must match the purchase handler's `count` or `charges` contract. Validate the real catalog through delivery helpers against the relevant registrations; XML absence alone does not prove an asset-backed item invalid.
 
+## Monster Attack Definitions
+
+- In `monster.attacks`, damaging entries need both `minDamage` and `maxDamage` negative; a positive bound lets the roll heal the target. Spell keys must be spelled exactly (`interval`, not `intervall`), because the loader silently ignores unknown keys.
+- Validate with `rg "intervall|minDamage = -\d+, maxDamage = [1-9]" data-otservbr-global/monster`, which must return nothing.
+
 ## Deferred Callback Lifetime Safety
 
 - Assume scheduled, deferred, timer, and worker callbacks can outlive their source object or state.

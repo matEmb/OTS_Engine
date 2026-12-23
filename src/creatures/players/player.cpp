@@ -2314,6 +2314,11 @@ void Player::removeMagicEffect(const Position &pos, uint16_t type) const {
 }
 
 void Player::sendPing() {
+	// Player bots never had a connection, so there is no pong to wait for.
+	if (playerBot) {
+		return;
+	}
+
 	const int64_t timeNow = OTSYS_TIME();
 
 	bool hasLostConnection = false;
