@@ -1714,7 +1714,9 @@ void Tile::postRemoveNotification(const std::shared_ptr<Thing> &thing, const std
 
 	auto spectators = Spectators().find<Player>(getPosition(), true);
 
-	if (getThingCount() > 8) {
+	// Creatures moving to another tile are already handled, in packet order, by Map::moveCreature
+	const bool isCreatureMove = newParent && thing->getCreature();
+	if (!isCreatureMove && getThingCount() > 8) {
 		onUpdateTile(spectators.data());
 	}
 
