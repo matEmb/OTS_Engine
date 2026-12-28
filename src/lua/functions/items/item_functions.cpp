@@ -10,6 +10,7 @@
 #include "lua/functions/items/item_functions.hpp"
 
 #include "creatures/players/components/pvp/expert_pvp.hpp"
+#include "creatures/players/components/pvp/pvp_service.hpp"
 #include "creatures/players/imbuements/imbuements.hpp"
 #include "creatures/players/player.hpp"
 #include "game/game.hpp"
@@ -667,7 +668,18 @@ int ItemFunctions::luaItemRemoveCustomAttribute(lua_State* L) {
 int ItemFunctions::luaItemSetExpertPvpFieldContext(lua_State* L) {
 	const auto &item = Lua::getUserdataShared<Item>(L, 1, "Item");
 	const auto &owner = Lua::getCreature(L, 2);
-	Lua::pushBoolean(L, item && owner && ExpertPvp::isEnabled() && static_cast<bool>(ExpertPvp::attachFieldContext(item, owner)));
+	if (!item || !owner || !ExpertPvp::isEnabled()) {
+		Lua::pushBoolean(L, false);
+		return 1;
+	}
+
+	const auto context = ExpertPvp::attachFieldContext(item, owner);
+	if (context && context.ownerGuid != 0) {
+		// R-87a: rune walls (magic wall, wild growth) also disappear when their owner dies.
+		// Tracked before placing; an item that is never placed is skipped when taken.
+		g_game().pvp().trackField(context.ownerGuid, item);
+	}
+	Lua::pushBoolean(L, static_cast<bool>(context));
 	return 1;
 }
 

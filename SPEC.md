@@ -2,7 +2,7 @@
 
 Version 1.1 · 2026-12-21 · Source of truth for the PvP implementation. Test scenarios live in `scenarios.yaml`; the task brief is `docs/pvp/IMPLEMENTATION.md` maps every rule to its code.
 
-**Changes in 1.1** (the spec now matches the server): R-24 field and wall looks; R-59 fighters do not pass each other; chain spells and debuffs placed in `tryHarm` (R-17, R-74); R-39 orange wording fixed to match R-33; R-83 share split spelled out; R-67 own fields hurt the caster on every world; R-14 only red-fist fields give a PZ block, and a new field hits players already on its tiles; R-80 flat damage bonuses; R-60a walls block like their owner; R-60b modes only open a fight, and inside an open fight bodies, walls, fields and summons act whatever the mode; R-87a death drops the player's part in later kills and removes their walls, fields and summons; R-72 only a party or guild member's fight can be joined; R-70a healing by mode, and joining a fight by healing; R-71 helping a PZ-blocked player gives a PZ block; R-56 turning secure on keeps an open fight; R-16 choosing a target opens the fight; R-81 only harm or help takes part in a kill; damage-over-time ticks (Edge cases); Config table uses the real `config.lua` keys.
+**Changes in 1.1** (the spec now matches the server): R-24 field and wall looks; R-59 fighters do not pass each other; chain spells and debuffs placed in `tryHarm` (R-17, R-74); R-39 orange wording fixed to match R-33; R-83 share split spelled out; R-67 own fields hurt the caster on every world; R-14 only red-fist fields give a PZ block, and a new field hits players already on its tiles; R-80 flat damage bonuses; R-60a walls block like their owner; R-60b modes only open a fight, and inside an open fight bodies, walls, fields and summons act whatever the mode; R-87a death drops the player's part in later kills and removes their walls (rune walls included), fields and summons; R-88 players on magic walls can be attacked, magic walls stack on other players' walls, and items lie under them; R-72 only a party or guild member's fight can be joined; R-70a healing by mode, and joining a fight by healing; R-71 helping a PZ-blocked player gives a PZ block; R-56 turning secure on keeps an open fight; R-16 choosing a target opens the fight; R-81 only harm or help takes part in a kill; damage-over-time ticks (Edge cases); Config table uses the real `config.lua` keys.
 
 This spec defines Open PvP combat for implementation: who may harm whom, how aggression is recorded, which skulls and frames each viewer sees, and how kills are judged. Rules carry IDs (R-xx) so code and tests can cite them. Where the project rule differs from retail Tibia, a **Retail note** says so and a config flag picks the behaviour.
 
@@ -268,6 +268,13 @@ A block is an offensive action with zero damage, so a red-fist player who is wal
 - Direct attacks continue even with secure on (R-56).
 
 Players outside that pair are still judged by the mode: a wall that blocks A because A fights its owner still lets B through if the owner and B have no fight and the stored mode would not block B. Party and guild members, PZ, level protection and the black-skull limit (R-45) still apply.
+
+**R-88 Magic walls on the map.** These rules are about the tile, so they hold for players and monsters alike:
+
+- A creature standing on a magic wall's tile (one the wall lets through) can be attacked by melee, distance, runes and area spells, as long as the usual rules (R-50, secure mode, modes) allow it. A magic wall does not block a hit aimed at its own tile; it still blocks a missile passing over it to another tile.
+- A magic wall can be cast on a tile that already holds magic walls, as long as none of them is the caster's own and nothing else on the tile blocks. The new wall goes on top; the old ones stay and each decays on its own time. A tile with the caster's own wall refuses another one from them ("There is not enough room"). Wild growth does not stack.
+- Items that do not block (anything that is not a field or a solid item) can be thrown onto a magic wall's tile. They lie under the walls, so they cannot be picked up from the map while a wall stands.
+- An item under a magic wall can be taken only through Browse Field, and only by a player who is first on their own tile's stack (no other creature, except a GM in ghost mode, stands under them).
 
 **R-63** Unjustified points from blocking: blocking a player who then dies at others' hands within 5 min adds assisted-kill points to P (R-83).
 

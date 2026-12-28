@@ -2153,6 +2153,25 @@ void Game::playerMoveItem(const std::shared_ptr<Player> &player, const Position 
 		return;
 	}
 
+	// R-88: an item under a magic wall can be taken only through Browse Field (the wall covers it on the map),
+	// and only by a player no other creature stands under on their own tile.
+	if (const auto &itemTile = std::dynamic_pointer_cast<Tile>(item->getTopParent()); itemTile && itemTile->hasMagicWall()) {
+		const auto &playerTile = player->getTile();
+		const CreatureVector* creatures = playerTile ? playerTile->getCreatures() : nullptr;
+		if (creatures) {
+			// Creatures are stored newest first: the first one not in ghost mode from the back is the bottom one.
+			for (const auto &creature : std::ranges::reverse_view(*creatures)) {
+				if (creature == player) {
+					break;
+				}
+				if (!creature->isInGhostMode()) {
+					player->sendCancelMessage(RETURNVALUE_NOTPOSSIBLE);
+					return;
+				}
+			}
+		}
+	}
+
 	if (toCylinder == nullptr) {
 		toCylinder = internalGetCylinder(player, toPos);
 		if (toCylinder == nullptr) {

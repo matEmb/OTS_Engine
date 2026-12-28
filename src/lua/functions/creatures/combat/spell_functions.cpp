@@ -46,6 +46,12 @@ void SpellFunctions::init(lua_State* L) {
 	Lua::registerMethod(L, "Spell", "setPzLocked", SpellFunctions::luaSpellPzLocked);
 	Lua::registerMethod(L, "Spell", "isSelfTarget", SpellFunctions::luaSpellSelfTarget);
 	Lua::registerMethod(L, "Spell", "isBlocking", SpellFunctions::luaSpellBlocking);
+	/***
+	 * @function Spell:stacksOnWalls
+	 * @param value? boolean
+	 * @return boolean|nil
+	 */
+	Lua::registerMethod(L, "Spell", "stacksOnWalls", SpellFunctions::luaSpellStacksOnWalls);
 	Lua::registerMethod(L, "Spell", "isAggressive", SpellFunctions::luaSpellAggressive);
 	Lua::registerMethod(L, "Spell", "vocation", SpellFunctions::luaSpellVocation);
 
@@ -586,6 +592,21 @@ int SpellFunctions::luaSpellBlocking(lua_State* L) {
 		} else {
 			spell->setBlockingSolid(Lua::getBoolean(L, 2));
 			spell->setBlockingCreature(Lua::getBoolean(L, 3));
+			Lua::pushBoolean(L, true);
+		}
+	} else {
+		lua_pushnil(L);
+	}
+	return 1;
+}
+
+int SpellFunctions::luaSpellStacksOnWalls(lua_State* L) {
+	// spell:stacksOnWalls(bool)
+	if (const auto &spell = Lua::getUserdataShared<Spell>(L, 1, "Spell")) {
+		if (lua_gettop(L) == 1) {
+			Lua::pushBoolean(L, spell->getStacksOnWalls());
+		} else {
+			spell->setStacksOnWalls(Lua::getBoolean(L, 2));
 			Lua::pushBoolean(L, true);
 		}
 	} else {

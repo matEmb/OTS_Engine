@@ -139,6 +139,15 @@ public:
 	}
 
 	std::shared_ptr<MagicField> getFieldItem() const;
+
+	// R-88 magic walls: players on them can be attacked, walls stack, items lie under them.
+	[[nodiscard]] static bool isMagicWallId(uint16_t itemId);
+	[[nodiscard]] bool hasMagicWall() const;
+	// The tile blocks projectiles, and only because of magic walls.
+	[[nodiscard]] bool blocksProjectilesOnlyByMagicWalls() const;
+	// The tile holds magic walls, none of them the caster's, and nothing else that blocks.
+	[[nodiscard]] bool canStackMagicWall(const std::shared_ptr<Player> &caster) const;
+
 	std::shared_ptr<Teleport> getTeleportItem() const;
 	std::shared_ptr<TrashHolder> getTrashHolder() const;
 	std::shared_ptr<Mailbox> getMailbox() const;

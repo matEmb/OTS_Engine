@@ -8504,6 +8504,14 @@
         "source": "src/lua/functions/creatures/combat/spell_functions.cpp"
       },
       {
+        "name": "stacksOnWalls",
+        "params": [
+          "value?: boolean"
+        ],
+        "return": "boolean|nil",
+        "source": "src/lua/functions/creatures/combat/spell_functions.cpp"
+      },
+      {
         "name": "vocation",
         "params": [
           "vocation: any"

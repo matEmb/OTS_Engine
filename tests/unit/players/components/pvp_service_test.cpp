@@ -325,3 +325,121 @@ TEST_F(PvpServiceTest, BlackSkullCannotKeepRedFist) {
 	EXPECT_EQ(PVP_MODE_YELLOW_HAND, player->getPvpMode());
 	EXPECT_TRUE(player->hasSecureMode());
 }
+
+// R-88: players on magic walls can be attacked, walls stack, and items lie under them.
+// The item types are set up here and put back after each test.
+class MagicWallTileTest : public ::testing::Test {
+protected:
+	static constexpr uint16_t groundId = 65020;
+	static constexpr uint16_t blockerId = 65021; // a solid, projectile-blocking item that is not a wall
+	static constexpr uint16_t coinId = 65022;
+
+	void SetUp() override {
+		auto &items = Item::items.getItems();
+		originalSize = items.size();
+		if (items.size() <= blockerId + 2U) {
+			items.resize(blockerId + 2U);
+		}
+		for (const uint16_t id : { static_cast<uint16_t>(ITEM_MAGICWALL), static_cast<uint16_t>(ITEM_MAGICWALL_SAFE), groundId, blockerId, coinId }) {
+			saved.emplace_back(id, std::move(items[id]));
+			items[id] = ItemType {};
+			items[id].id = id;
+		}
+		for (const uint16_t id : { static_cast<uint16_t>(ITEM_MAGICWALL), static_cast<uint16_t>(ITEM_MAGICWALL_SAFE) }) {
+			items[id].type = ITEM_TYPE_MAGICFIELD;
+			items[id].blockSolid = true;
+			items[id].blockProjectile = true;
+		}
+		items[groundId].group = ITEM_GROUP_GROUND;
+		items[blockerId].blockSolid = true;
+		items[blockerId].blockProjectile = true;
+		items[coinId].movable = true;
+		items[coinId].pickupable = true;
+	}
+
+	void TearDown() override {
+		auto &items = Item::items.getItems();
+		for (auto &[id, type] : saved) {
+			items[id] = std::move(type);
+		}
+		items.resize(originalSize);
+	}
+
+	static std::shared_ptr<Tile> makeTile() {
+		auto tile = std::make_shared<DynamicTile>(Position(100, 100, 7));
+		tile->internalAddThing(Item::CreateItem(groundId));
+		return tile;
+	}
+
+	static std::shared_ptr<Item> makeWall(uint32_t ownerGuid) {
+		auto wall = Item::CreateItem(ITEM_MAGICWALL_SAFE);
+		wall->setCustomAttribute("expertPvpOwnerGuid", static_cast<int64_t>(ownerGuid));
+		return wall;
+	}
+
+	static std::shared_ptr<Player> makePlayer(uint32_t guid) {
+		auto player = std::make_shared<Player>();
+		player->setGUID(guid);
+		return player;
+	}
+
+	size_t originalSize = 0;
+	std::vector<std::pair<uint16_t, ItemType>> saved;
+};
+
+TEST_F(MagicWallTileTest, ACreatureOnAMagicWallCanBeAttacked) {
+	const auto tile = makeTile();
+	EXPECT_FALSE(tile->blocksProjectilesOnlyByMagicWalls()); // nothing blocks
+
+	tile->internalAddThing(makeWall(1));
+	EXPECT_TRUE(tile->hasProperty(CONST_PROP_BLOCKPROJECTILE));
+	EXPECT_TRUE(tile->blocksProjectilesOnlyByMagicWalls());
+
+	tile->internalAddThing(Item::CreateItem(blockerId));
+	EXPECT_FALSE(tile->blocksProjectilesOnlyByMagicWalls()); // something else blocks too
+}
+
+TEST_F(MagicWallTileTest, AWallStacksOnlyOnOtherPlayersWalls) {
+	const auto tile = makeTile();
+	const auto caster = makePlayer(1);
+	EXPECT_FALSE(tile->canStackMagicWall(caster)); // no wall: the usual rules apply
+
+	tile->internalAddThing(makeWall(2));
+	EXPECT_TRUE(tile->canStackMagicWall(caster));
+	EXPECT_FALSE(tile->canStackMagicWall(makePlayer(2))); // the owner's own wall
+
+	tile->internalAddThing(makeWall(3));
+	EXPECT_TRUE(tile->canStackMagicWall(caster));
+
+	tile->internalAddThing(makeWall(1));
+	EXPECT_FALSE(tile->canStackMagicWall(caster)); // one of the walls is already the caster's
+
+	const auto blocked = makeTile();
+	blocked->internalAddThing(makeWall(2));
+	blocked->internalAddThing(Item::CreateItem(blockerId));
+	EXPECT_FALSE(blocked->canStackMagicWall(caster)); // a non-wall blocks the tile
+}
+
+TEST_F(MagicWallTileTest, NewWallGoesOnTopAndItemsUnderTheWalls) {
+	const auto tile = makeTile();
+	const auto first = makeWall(1);
+	const auto second = makeWall(2);
+	const auto coin = Item::CreateItem(coinId);
+	const auto blocker = Item::CreateItem(blockerId);
+
+	tile->addThing(first);
+	EXPECT_EQ(RETURNVALUE_NOERROR, tile->queryAdd(0, coin, 1, 0, nullptr));
+	EXPECT_NE(RETURNVALUE_NOERROR, tile->queryAdd(0, blocker, 1, 0, nullptr));
+
+	tile->addThing(second); // stacks: the first wall is not replaced
+	tile->addThing(coin);
+
+	const auto* items = tile->getItemList();
+	ASSERT_NE(nullptr, items);
+	ASSERT_EQ(3U, items->getDownItemCount());
+	EXPECT_EQ(second, items->at(0)); // the newest wall is on top
+	EXPECT_EQ(first, items->at(1));
+	EXPECT_EQ(coin, items->at(2)); // the coin lies under both walls
+	EXPECT_EQ(second, tile->getTopDownItem()); // so it cannot be picked from the map
+	EXPECT_TRUE(tile->hasMagicWall());
+}

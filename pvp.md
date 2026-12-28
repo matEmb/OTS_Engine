@@ -170,6 +170,14 @@ A field remembers the **owner's mode at the moment it was cast**. Changing mode 
   - Another player's wall: active only if it would block you **and** you're already in an open pair with the owner. Otherwise it looks open, but it still blocks you and opens the fight. After that it shows as active.
 - Monster walls are not PvP and always block.
 
+### Standing on, stacking and items under magic walls (R-88)
+
+- **A player standing on a magic wall can be attacked** (melee, distance, runes, area spells) if the usual rules allow the attack. This also applies to monsters, both as attackers and as targets.
+- **You can cast a magic wall on top of other players' magic walls**, as long as none of them is yours. The new wall goes on top, and each wall disappears on its own time. If one of the walls on the tile is yours, you get "There is not enough room". Wild growth doesn't stack.
+- **You can throw items onto a magic wall.** They go under the wall, so nobody can pick them up from the map while the wall stands.
+- **You can take an item from under a magic wall only through Browse Field**, and only when you are first on the stack of your own tile, with no one standing under you.
+- When the owner dies, rune walls disappear too (this was missed before: R-87a now covers the magic wall and wild growth runes).
+
 ---
 
 ## 8. Body blocking (walking into a player)

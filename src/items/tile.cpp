@@ -274,6 +274,68 @@ std::shared_ptr<MagicField> Tile::getFieldItem() const {
 	return nullptr;
 }
 
+bool Tile::isMagicWallId(uint16_t itemId) {
+	return itemId == ITEM_MAGICWALL || itemId == ITEM_MAGICWALL_SAFE || itemId == ITEM_MAGICWALL_PERSISTENT;
+}
+
+bool Tile::hasMagicWall() const {
+	if (const TileItemVector* items = getItemList()) {
+		return std::ranges::any_of(*items, [](const auto &item) { return item && isMagicWallId(item->getID()); });
+	}
+	return false;
+}
+
+bool Tile::blocksProjectilesOnlyByMagicWalls() const {
+	if (!hasProperty(CONST_PROP_BLOCKPROJECTILE) || (ground && ground->hasProperty(CONST_PROP_BLOCKPROJECTILE))) {
+		return false;
+	}
+
+	const TileItemVector* items = getItemList();
+	if (!items) {
+		return false;
+	}
+
+	bool wall = false;
+	for (const auto &item : *items) {
+		if (!item || !item->hasProperty(CONST_PROP_BLOCKPROJECTILE)) {
+			continue;
+		}
+		if (!isMagicWallId(item->getID())) {
+			return false;
+		}
+		wall = true;
+	}
+	return wall;
+}
+
+bool Tile::canStackMagicWall(const std::shared_ptr<Player> &caster) const {
+	if (!caster || (ground && ground->hasProperty(CONST_PROP_BLOCKSOLID))) {
+		return false;
+	}
+
+	const TileItemVector* items = getItemList();
+	if (!items) {
+		return false;
+	}
+
+	bool wall = false;
+	for (const auto &item : *items) {
+		if (!item) {
+			continue;
+		}
+		if (isMagicWallId(item->getID())) {
+			const auto context = ExpertPvp::getFieldContext(item);
+			if ((context.ownerGuid != 0 && context.ownerGuid == caster->getGUID()) || (item->hasOwner() && item->isOwner(caster))) {
+				return false; // the caster's own wall is already here
+			}
+			wall = true;
+		} else if (item->hasProperty(CONST_PROP_BLOCKSOLID)) {
+			return false;
+		}
+	}
+	return wall;
+}
+
 std::shared_ptr<TrashHolder> Tile::getTrashHolder() const {
 	if (!hasFlag(TILESTATE_TRASHHOLDER)) {
 		return nullptr;
@@ -944,7 +1006,8 @@ ReturnValue Tile::queryAdd(int32_t, const std::shared_ptr<Thing> &thing, uint32_
 						continue;
 					}
 
-					if (iiType.pickupable && !item->isMagicField() && !item->isBlocking()) {
+					// R-88: anything that does not block can be thrown under a magic wall.
+					if ((iiType.pickupable || isMagicWallId(tileItem->getID())) && !item->isMagicField() && !item->isBlocking()) {
 						continue;
 					}
 
@@ -1217,6 +1280,9 @@ void Tile::addThing(int32_t, const std::shared_ptr<Thing> &thing) {
 						if (const auto oldField = weakField.lock()) {
 							auto magicField = oldField->getMagicField();
 							if (magicField) {
+								if (isMagicWallId(item->getID()) && isMagicWallId(magicField->getID())) {
+									break; // R-88: magic walls stack instead of replacing each other
+								}
 								if (magicField->isReplaceable()) {
 									postRemoveNotification(magicField, nullptr, 0);
 									removeThing(magicField, 1);
@@ -1234,7 +1300,14 @@ void Tile::addThing(int32_t, const std::shared_ptr<Thing> &thing) {
 			}
 
 			items = makeItemList();
-			items->insert(items->getBeginDownItem(), item);
+			auto insertAt = items->getBeginDownItem();
+			if (!itemType.isMagicField()) {
+				// R-88: an item thrown onto a magic wall lies under it.
+				while (insertAt != items->getEndDownItem() && *insertAt && isMagicWallId((*insertAt)->getID())) {
+					++insertAt;
+				}
+			}
+			items->insert(insertAt, item);
 			items->increaseDownItemCount();
 			onAddTileItem(item);
 		}

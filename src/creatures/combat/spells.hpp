@@ -187,6 +187,9 @@ public:
 	void setBlockingSolid(bool b);
 	[[nodiscard]] bool getBlockingCreature() const;
 	void setBlockingCreature(bool b);
+	// R-88: a blocking-solid rune may still be cast on a tile that holds only other players' magic walls.
+	[[nodiscard]] bool getStacksOnWalls() const;
+	void setStacksOnWalls(bool b);
 	[[nodiscard]] bool getAggressive() const;
 	void setAggressive(bool a);
 	[[nodiscard]] bool getAllowOnSelf() const;
@@ -299,6 +302,7 @@ private:
 	bool needWeapon = false;
 	bool blockingSolid = false;
 	bool blockingCreature = false;
+	bool stacksOnWalls = false;
 	bool aggressive = true;
 	bool learnable = false;
 	bool enabled = true;

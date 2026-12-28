@@ -4520,6 +4520,10 @@ function Spell:setPzLocked(value) end
 ---@return boolean|number|nil
 function Spell:soul(soul) end
 
+---@param value? boolean
+---@return boolean|nil
+function Spell:stacksOnWalls(value) end
+
 ---@param vocation any
 ---@return boolean|table|nil|Spell
 function Spell:vocation(vocation) end

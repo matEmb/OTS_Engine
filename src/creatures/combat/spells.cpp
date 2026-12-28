@@ -697,7 +697,9 @@ bool Spell::playerRuneSpellCheck(const std::shared_ptr<Player> &player, const Po
 	}
 
 	const auto &topVisibleCreature = tile->getBottomVisibleCreature(player);
-	if ((blockingCreature && topVisibleCreature) || (blockingSolid && tile->hasFlag(TILESTATE_BLOCKSOLID) && !topVisibleCreature)) {
+	// R-88: a magic wall can go on top of other players' magic walls, but never on the caster's own.
+	const bool solidBlocks = blockingSolid && tile->hasFlag(TILESTATE_BLOCKSOLID) && !(stacksOnWalls && tile->canStackMagicWall(player));
+	if ((blockingCreature && topVisibleCreature) || (solidBlocks && !topVisibleCreature)) {
 		player->sendCancelMessage(RETURNVALUE_NOTENOUGHROOM);
 		g_game().addMagicEffect(player->getPosition(), CONST_ME_POFF);
 		return false;
@@ -1125,6 +1127,14 @@ bool Spell::getBlockingCreature() const {
 
 void Spell::setBlockingCreature(bool b) {
 	blockingCreature = b;
+}
+
+bool Spell::getStacksOnWalls() const {
+	return stacksOnWalls;
+}
+
+void Spell::setStacksOnWalls(bool b) {
+	stacksOnWalls = b;
 }
 
 bool Spell::getAggressive() const {

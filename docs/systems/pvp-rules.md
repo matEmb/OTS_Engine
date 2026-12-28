@@ -81,8 +81,16 @@ The specification leaves these points open. The code settles them as follows:
 - **Death (R-87, R-87a):** `PvpEngine::clearPlayer` drops the dead player's
   fights, blocks, white skull and their part in any other player's death.
   `PvpService` keeps weak references to every wall and field a player or their
-  summon creates (`trackField`, from `Combat`); at death it removes those still on
-  the map and the player's summons, so none can act for the player again.
+  summon creates (`trackField`, from `Combat`, and from `Item:setExpertPvpFieldContext`
+  for rune walls); at death it removes those still on the map and the player's
+  summons, so none can act for the player again.
+- **Magic walls on the map (R-88):** a creature on a wall's tile can be attacked
+  (`Tile::blocksProjectilesOnlyByMagicWalls` in `Combat::canDoCombat`). A rune with
+  `Spell:stacksOnWalls(true)` (the magic wall rune) may be cast on a tile holding
+  only other players' magic walls (`Tile::canStackMagicWall`); `Tile::addThing`
+  stacks the new wall on top instead of replacing the old one. Non-blocking items
+  can be thrown onto a wall tile and lie under the walls; they can be taken only
+  through Browse Field by a player first on their own tile's stack.
 
 ## Configuration
 
