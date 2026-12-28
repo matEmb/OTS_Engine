@@ -96,6 +96,7 @@ monster.attacks = {
 	{ name = "extended fire chain", interval = 3000, chance = 15, minDamage = -1, maxDamage = -400, range = 7 },
 	{ name = "combat", interval = 2000, chance = 10, type = COMBAT_DEATHDAMAGE, minDamage = -1, maxDamage = -500, effect = CONST_ME_REAPER, target = true },
 	{ name = "combat", interval = 2000, chance = 20, type = COMBAT_DEATHDAMAGE, minDamage = -1, maxDamage = -500, radius = 6, effect = CONST_ME_BLACKSMOKE, target = false }, -- death ball
+	{ name = "combat", interval = 2000, chance = 15, type = COMBAT_PHYSICALDAMAGE, minDamage = -200, maxDamage = -450, radius = 3, effect = CONST_ME_GROUNDSHAKER, target = false }, -- ground smash
 }
 
 monster.defenses = {

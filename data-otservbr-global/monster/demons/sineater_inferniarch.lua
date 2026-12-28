@@ -97,6 +97,7 @@ monster.attacks = {
 	{ name = "combat", interval = 2000, chance = 17, type = COMBAT_FIREDAMAGE, minDamage = -100, maxDamage = -500, range = 4, radius = 4, shootEffect = CONST_ANI_FIRE, effect = CONST_ME_FIREAREA, target = true }, -- great fireball
 	{ name = "big death wave", interval = 3500, chance = 25, minDamage = -150, maxDamage = -450, target = false },
 	{ name = "combat", interval = 3000, chance = 15, type = COMBAT_DEATHDAMAGE, minDamage = -150, maxDamage = -450, range = 1, effect = CONST_ME_BIG_SCRATCH, target = true },
+	{ name = "combat", interval = 2000, chance = 15, type = COMBAT_PHYSICALDAMAGE, minDamage = -200, maxDamage = -450, length = 5, spread = 2, effect = CONST_ME_GROUNDSHAKER, target = false }, -- physical wave
 	{ name = "firefield", interval = 2000, chance = 10, range = 4, radius = 1, shootEffect = CONST_ANI_FIRE, target = true },
 }
 
