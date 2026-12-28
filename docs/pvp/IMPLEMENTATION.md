@@ -57,6 +57,7 @@ and `pvp_service_test.cpp`.
 | R-57 | Tactics are read on every action; fields and summons keep their snapshot |
 | R-58 | `PvpEngine::resolveTactics` without expert modes; `PvpService::restoreTactics` |
 | R-60..R-62 | `PvpEngine::evaluate` (`Block`); `PvpService::blocksStep` / `tryBlockStep`; `Player::canWalkthrough` |
+| R-60a, R-60b | `PvpService::judgeWall`, `wallBlocks`, `tryWallStep`; `PvpEngine::evaluate` (`Block` passes on `isOpened`) |
 | R-63, R-73, R-81..R-83 | `PvpEngine::judgeDeath`, `splitKillByDamage` |
 | R-64 | `Combat` area path; `PvpEngine::tryHarmArea` |
 | R-65, R-66 | `ExpertPvp::makeFieldContext` stores the snapshot; `PvpService::stepInField`, `wallBlocks`, `tryWallStep` |

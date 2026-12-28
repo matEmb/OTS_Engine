@@ -245,8 +245,10 @@ groups:
     then:
     - B passes through.
     - Nothing recorded
+    - Once B has attacked A, A blocks B even in dove (edge A -> B, justified, no PZ block)
     rules:
     - R-62
+    - R-60b
   - id: T-22
     given: A, C in one party; B attacked C; A in white hand
     when: B walks into A

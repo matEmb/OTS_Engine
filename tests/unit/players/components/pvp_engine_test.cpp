@@ -581,8 +581,31 @@ TEST_F(PvpScenarioTest, T21_DoveNeverBlocks) {
 	EXPECT_TRUE(nothingRecordedFor(A));
 	EXPECT_TRUE(nothingRecordedFor(B));
 
+	// R-60b: the mode only opens a fight. Once B attacked A, dove A blocks B like any other mode.
 	select(B, PVP_MODE_RED_FIST);
 	ASSERT_EQ(PvpResult::Ok, hit(B, A).result);
+	const auto decision = walkInto(B, A);
+	EXPECT_EQ(PvpResult::Ok, decision.result);
+	EXPECT_TRUE(decision.justified);
+	EXPECT_TRUE(engine.hasLiveEdge(A, B, now));
+	EXPECT_FALSE(engine.isPzBlocked(A, now));
+	// Nobody outside that fight is blocked.
+	EXPECT_EQ(PvpResult::PassThrough, walkInto(C, A).result);
+}
+
+TEST_F(PvpScenarioTest, R60b_OpenFightBlocksWhateverTheMode) {
+	// White hand A, secure off, opens a fight with unmarked B. B never attacked A or A's allies, so the
+	// mode table alone would let B pass; the open fight blocks B anyway.
+	setSecure(A, false);
+	ASSERT_EQ(PvpResult::Ok, hit(A, B).result);
+	EXPECT_EQ(PvpResult::Ok, walkInto(B, A).result);
+
+	// Switching to dove changes nothing while the fight lasts.
+	select(A, PVP_MODE_DOVE);
+	EXPECT_EQ(PvpResult::Ok, walkInto(B, A).result);
+
+	// Once every edge has expired, dove lets B through again.
+	advance(minute + second);
 	EXPECT_EQ(PvpResult::PassThrough, walkInto(B, A).result);
 }
 

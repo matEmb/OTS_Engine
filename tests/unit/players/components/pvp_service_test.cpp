@@ -244,10 +244,27 @@ TEST_F(PvpServiceTest, WallBlocksWhomItsOwnersBodyWould) {
 	EXPECT_TRUE(pvp.isLogoutBlocked(3));
 	EXPECT_TRUE(pvp.fieldLooksActive(yellowWall, attacker));
 
-	// The victim still passes, and a dove wall blocks nobody even inside a fight.
+	// The victim, who has no fight with the owner, still passes.
 	EXPECT_FALSE(pvp.wallBlocks(yellowWall, victim));
 	EXPECT_FALSE(pvp.fieldLooksActive(yellowWall, victim));
-	EXPECT_FALSE(pvp.wallBlocks(doveWall, attacker));
+	// R-60b: the mode only opens the fight. Now every wall of the owner blocks the attacker and looks active.
+	EXPECT_TRUE(pvp.wallBlocks(whiteWall, attacker));
+	EXPECT_TRUE(pvp.wallBlocks(doveWall, attacker));
+	EXPECT_TRUE(pvp.fieldLooksActive(doveWall, attacker));
+	EXPECT_TRUE(pvp.tryWallStep(doveWall, attacker));
+}
+
+TEST_F(PvpServiceTest, FieldOfAnyModeHurtsOnceTheFightIsOpen) {
+	// C made a dove poison field before any fight. It skips A until A and C fight, then it hurts A.
+	const auto attacker = addPlayer(1, PVP_MODE_RED_FIST);
+	const auto owner = addPlayer(3, PVP_MODE_DOVE);
+	const auto doveBomb = ExpertPvp::makeFieldContext(3, PVP_MODE_DOVE, true, ITEM_POISONFIELD_PVP, true);
+	pvp.untrackPlayer(owner);
+
+	EXPECT_EQ(PvpFieldHit::Ignored, pvp.stepInField(doveBomb, attacker));
+	ASSERT_TRUE(pvp.tryHarm(attacker, owner, PvpSource::Direct));
+	EXPECT_EQ(PvpFieldHit::Damaged, pvp.stepInField(doveBomb, attacker));
+	EXPECT_TRUE(pvp.fieldLooksActive(doveBomb, attacker));
 }
 
 TEST_F(PvpServiceTest, LeavingRedFistKeepsSecureOff) {

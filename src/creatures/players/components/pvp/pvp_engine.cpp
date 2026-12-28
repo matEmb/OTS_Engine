@@ -358,8 +358,9 @@ PvpDecision PvpEngine::evaluate(const PvpAction &action, int64_t now) const {
 			}
 			break;
 		case PvpSource::Block:
-			// R-50, R-60, R-62: only the blocker's mode decides, and dove never blocks.
-			if (action.mode == PVP_MODE_DOVE || !modeAllows(action.mode, attacker, victim, now)) {
+			// R-50, R-60, R-62: only the blocker's mode decides, and dove never blocks. The mode only
+			// opens a fight: once the pair is open, the blocker (or their wall) blocks in any mode.
+			if (!m_graph.isOpened(attacker, victim, now) && (action.mode == PVP_MODE_DOVE || !modeAllows(action.mode, attacker, victim, now))) {
 				decision.result = PvpResult::PassThrough;
 				return decision;
 			}
@@ -369,7 +370,8 @@ PvpDecision PvpEngine::evaluate(const PvpAction &action, int64_t now) const {
 		case PvpSource::Summon:
 		case PvpSource::Chain:
 			// R-17, R-55: indirect harm opens a pair only in red fist (for fields and summons, the
-			// stored mode). Otherwise it reaches only players already in aggression with the caster.
+			// stored mode). Otherwise it reaches only players already in aggression with the caster,
+			// whatever mode it was cast in.
 			if (action.mode != PVP_MODE_RED_FIST && !m_graph.isOpened(attacker, victim, now)) {
 				decision.result = PvpResult::SkipMode;
 				return decision;

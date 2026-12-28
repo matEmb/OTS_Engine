@@ -73,6 +73,11 @@ The specification leaves these points open. The code settles them as follows:
   owner's mode at casting time (`judgeWall`, `PvpSource::Block`). A refused step
   opens the fight and gives the PZ block of a body block; the field rules do not
   apply. A wall that would open a new fight looks open until the fight exists.
+- **Open fights (R-60b):** the mode only decides whether a block, wall, field or
+  summon may open a new fight. Once the owner and the other player have a live
+  edge either way, `PvpEngine::evaluate` lets `PvpSource::Block` through in any
+  mode (dove included), and area, field, summon and chain harm already pass on
+  `isOpened`.
 
 ## Configuration
 

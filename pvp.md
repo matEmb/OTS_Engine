@@ -56,6 +56,17 @@ Go through the rows top to bottom; the first row that matches decides.
 
 This table decides **body blocking, wall blocking and, while secure is on, direct attacks.**
 
+### Modes only open a fight (R-60b)
+
+The mode decides only whether something may **start** a fight with a new player. **Once a player is in an open fight with someone** (a live edge either way, however it started: hit, target, block, wall, join, heal-join), the mode stops mattering between those two:
+
+- Their **body blocks** that opponent, dove included.
+- **All their walls block** that opponent, whatever mode each wall was cast in.
+- **All their fields, bombs and summons hurt** that opponent, whatever mode they were created in.
+- Their **direct attacks continue** even with secure on.
+
+Players outside that fight are still judged by the mode.
+
 ### Secure mode
 
 - **Secure on**: a direct attack (melee, distance, single-target spell or rune, single-target debuff) needs **both**:
@@ -144,11 +155,12 @@ A field remembers the **owner's mode at the moment it was cast**. Changing mode 
 
 | Wall owner's mode when cast | Wall blocks |
 |---|---|
-| Dove | **Only the owner**; everyone else walks through |
+| Dove | **Only the owner**, plus the owner's opponents in an open fight (see below) |
 | White hand | Players who attacked the owner or the owner's party or guild |
 | Yellow hand | Same as white hand, plus every skulled player |
 | Red fist | Everyone except the owner's party and guild |
 
+- **The table is only for players the owner isn't fighting yet.** Once the owner and a player have an open fight, **every wall of the owner blocks that player, whatever mode it was cast in** (R-60b).
 - **The owner is always blocked by their own wall.**
 - Party and guild members are never blocked by each other's walls.
 - **Walking into a wall that blocks you is the same as the owner body-blocking you.** It opens or refreshes the edge owner → walker. It gives the **same** PZ block and white skull as a body block, not the softer field rules.
@@ -168,11 +180,12 @@ Two rules, and either one is enough to stop the step.
 
 | P's mode | P blocks M when M… | What M gets | What P gets |
 |---|---|---|---|
-| Dove | never | walks through | nothing |
+| Dove | only when P and M already fight each other (R-60b) | step refused | edge P → M refreshed |
 | White hand | attacked P or P's party or guild | step refused | edge P → M, justified, **no PZ** |
 | Yellow hand | the above, **or is skulled** | step refused | edge P → M, justified; **PZ block unless M attacked P or P's party or guild** |
 | Red fist | is anyone outside P's party and guild | step refused | edge P → M; if M is unmarked: **white skull and PZ block for P** |
 
+- In every mode, P also blocks anyone P is already fighting (R-60b).
 - Each refused step attempt counts again. Holding the walk key keeps P's edge, and P's white skull, alive.
 - A black-skulled P can't block an unmarked M; M walks through.
 - M's own mode doesn't matter.
@@ -358,7 +371,7 @@ Monsters are **not** part of PvP: no edges, skulls or frames.
 
 ## Things that may not match what you expect
 
-1. **Dove walls block nobody except their owner.** Walls follow the body-block table, and dove never blocks.
+1. ~~Dove walls block nobody except their owner.~~ Fixed: inside an open fight, every wall blocks the owner's opponent, whatever mode it was cast in (R-60b).
 2. **A party or guild member can't push their own fighting teammate** until they join the fight. The rule is "only from the same fight", so it applies to allies too.
 3. **R-59 (step 6)**: once C is in any fight, B, who is also fighting, can't walk through C either. This is still waiting for confirmation.
 4. **Healing your own opponent** is allowed in both directions: the attacker may heal the victim, and the victim may heal the attacker.

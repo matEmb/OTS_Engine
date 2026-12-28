@@ -2,7 +2,7 @@
 
 Version 1.1 · 2026-12-21 · Source of truth for the PvP implementation. Test scenarios live in `scenarios.yaml`; the task brief is `docs/pvp/IMPLEMENTATION.md` maps every rule to its code.
 
-**Changes in 1.1** (the spec now matches the server): R-24 field and wall looks; R-59 fighters do not pass each other; chain spells and debuffs placed in `tryHarm` (R-17, R-74); R-39 orange wording fixed to match R-33; R-83 share split spelled out; R-67 own fields hurt the caster on every world; R-14 only red-fist fields give a PZ block, and a new field hits players already on its tiles; R-80 flat damage bonuses; R-60a walls block like their owner; R-72 only a party or guild member's fight can be joined; R-70a healing by mode, and joining a fight by healing; R-71 helping a PZ-blocked player gives a PZ block; R-56 turning secure on keeps an open fight; R-16 choosing a target opens the fight; R-81 only harm or help takes part in a kill; damage-over-time ticks (Edge cases); Config table uses the real `config.lua` keys.
+**Changes in 1.1** (the spec now matches the server): R-24 field and wall looks; R-59 fighters do not pass each other; chain spells and debuffs placed in `tryHarm` (R-17, R-74); R-39 orange wording fixed to match R-33; R-83 share split spelled out; R-67 own fields hurt the caster on every world; R-14 only red-fist fields give a PZ block, and a new field hits players already on its tiles; R-80 flat damage bonuses; R-60a walls block like their owner; R-60b modes only open a fight, and inside an open fight bodies, walls, fields and summons act whatever the mode; R-72 only a party or guild member's fight can be joined; R-70a healing by mode, and joining a fight by healing; R-71 helping a PZ-blocked player gives a PZ block; R-56 turning secure on keeps an open fight; R-16 choosing a target opens the fight; R-81 only harm or help takes part in a kill; damage-over-time ticks (Edge cases); Config table uses the real `config.lua` keys.
 
 This spec defines Open PvP combat for implementation: who may harm whom, how aggression is recorded, which skulls and frames each viewer sees, and how kills are judged. Rules carry IDs (R-xx) so code and tests can cite them. Where the project rule differs from retail Tibia, a **Retail note** says so and a config flag picks the behaviour.
 
@@ -87,8 +87,8 @@ function tryHarm(att: Player, vic: Player, src: Source): Result {
     case DIRECT: case DEBUFF:                                 // single-target attack or debuff (R-56, R-74)
       if (att.secureMode && !(just && modeAllows(att, vic))) return REFUSE_SECURE;
       break;
-    case BLOCK:                                               // R-60; att is the blocker
-      if (src.mode === DOVE || !modeAllows(att, vic)) return PASS_THROUGH;
+    case BLOCK:                                               // R-60, R-60b; att is the blocker
+      if (!opened && (src.mode === DOVE || !modeAllows(att, vic))) return PASS_THROUGH;
       break;
     case AREA: case FIELD: case SUMMON: case CHAIN:           // R-17: opens aggression only in red fist
       if (!opened && src.mode !== RED_FIST) return SKIP;    // src.mode: caster's mode, or field/summon snapshot
@@ -218,7 +218,7 @@ Read a row as: attacker A in this mode, victim V in this category. Categories ar
 
 The table is the function `modeAllows(att, vic)`. It decides blocking (R-60) and, while secure mode is on, direct single-target attacks. With secure mode off, a direct attack may target anyone outside party and guild, whatever the mode. Area damage, fields and summons follow R-17: in red fist they reach everyone outside party and guild; in other modes only players already in aggression with the attacker.
 
-**R-50 Dove.** With secure on, attacks directly only players who attacked you. Never blocks anyone. Never gives a PZ block for fighting back.
+**R-50 Dove.** With secure on, attacks directly only players who attacked you. Never blocks anyone it is not already fighting (R-60b). Never gives a PZ block for fighting back.
 
 **R-51 Red fist forces secure mode off.** Selecting red fist sets `secureMode = false`, shows the closed-hand secure indicator, and disables the secure toggle while red fist stays selected. Leaving red fist keeps secure mode off and re-enables the toggle; only the player turns it back on.
 
@@ -244,7 +244,7 @@ A block is an offensive action with zero damage, so a red-fist player who is wal
 
 ### Blocking
 
-**R-60 Who blocks.** When mover M tries to step onto a tile occupied by player P, only P's mode decides. P blocks M when `modeAllows(P, M, BLOCK)` is true and P is not black-skulled against an unmarked M (R-45). Party and guild members never block each other.
+**R-60 Who blocks.** When mover M tries to step onto a tile occupied by player P, only P's mode decides, unless P and M already fight each other (R-60b). P blocks M when `modeAllows(P, M, BLOCK)` is true and P is not black-skulled against an unmarked M (R-45). Party and guild members never block each other.
 
 | P's mode | P blocks M when M is | Result for M | Result for P |
 | --- | --- | --- | --- |
@@ -259,7 +259,15 @@ A block is an offensive action with zero damage, so a red-fist player who is wal
 
 **R-59 Fighters do not pass each other.** Besides R-60, when both M and P are in aggression (R-03), in any situations, M cannot step onto P's tile, whatever their modes. This records nothing: no edge, block or skull. Its only effect is the refused step; if P's mode also blocks M, R-60 and R-61 apply as usual. Where players normally walk through each other (protection zones, no-PvP zones, players under the protection level) that still applies. Walls follow R-60 and R-65 only.
 
-**R-60a Walls block like their owner.** A player's magic wall or wild growth blocks exactly whom its owner would block in person (R-60), using the owner's mode stored when the wall was cast (R-65). The owner is always blocked by their own wall. A refused step onto the wall is `tryHarm(owner, M, BLOCK)`: it opens or refreshes the edge `owner -> M` and gives the same white skull and PZ block as a body block. A dove wall blocks nobody but its owner. The field rules R-14, R-17 and R-66 do not apply to walls.
+**R-60a Walls block like their owner.** A player's magic wall or wild growth blocks exactly whom its owner would block in person (R-60), using the owner's mode stored when the wall was cast (R-65). The owner is always blocked by their own wall. A refused step onto the wall is `tryHarm(owner, M, BLOCK)`: it opens or refreshes the edge `owner -> M` and gives the same white skull and PZ block as a body block. Outside a fight, a dove wall blocks nobody but its owner. The field rules R-14, R-17 and R-66 do not apply to walls.
+
+**R-60b Modes only open a fight.** Dove, white hand, yellow hand and red fist decide only whether an action may *open* a fight with a new player. Once a pair is open (a live edge in either direction, however it was opened: hit, target, block, join, heal-join), the stored or current mode no longer matters between them:
+
+- P's body blocks M, and every wall P owns blocks M, whatever mode P is in or the wall was cast in, dove included. Each refused step refreshes `P -> M` as in R-61.
+- Every field, bomb and summon of P hurts M, whatever mode it was created in (R-17, R-66, R-68).
+- Direct attacks continue even with secure on (R-56).
+
+Players outside that pair are still judged by the mode: a wall that blocks A because A fights its owner still lets B through if the owner and B have no fight and the stored mode would not block B. Party and guild members, PZ, level protection and the black-skull limit (R-45) still apply.
 
 **R-63** Unjustified points from blocking: blocking a player who then dies at others' hands within 5 min adds assisted-kill points to P (R-83).
 
