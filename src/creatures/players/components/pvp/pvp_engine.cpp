@@ -741,6 +741,12 @@ void PvpEngine::clearPlayer(uint32_t player) {
 	markComponentDirty(player);
 	m_graph.erasePlayer(player); // R-87
 	m_participants.erase(player);
+	// R-87a: death also ends the player's part in other players' deaths. A kill their team lands later
+	// gives them no share, no skull and no block.
+	std::erase_if(m_participants, [player](auto &entry) {
+		entry.second.erase(player);
+		return entry.second.empty();
+	});
 	m_states.erase(player);
 	m_blocked.emplace(player);
 }

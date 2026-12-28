@@ -207,6 +207,8 @@ public:
 	[[nodiscard]] bool canPush(uint32_t pusher, uint32_t target, int64_t now) const;
 
 	PvpDeathResult judgeDeath(uint32_t victim, int64_t now);
+	/// Death (R-87, R-87a): drops every fight, block and skull of the player and their part in any
+	/// other player's death, so nothing from before the death can be charged to them later.
 	void clearPlayer(uint32_t player);
 	void login(uint32_t player, int64_t now);
 	/// Drops everything that has expired and marks the affected players dirty.

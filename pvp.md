@@ -139,7 +139,7 @@ A field remembers the **owner's mode at the moment it was cast**. Changing mode 
 - **Your own field or bomb hurts you**, on every world type, at 100%. It records nothing: no edge, skull or block.
 - **A new field hits players already standing on its tiles**, the caster included, as if they had just stepped on it.
 - Damage-over-time ticks (burning and so on) are not judged again. The hit that applied them was judged. Their damage still counts toward kill shares.
-- The field keeps working if the owner logs out, and can still cause an unjustified kill.
+- The field keeps working if the owner logs out, and can still cause an unjustified kill. **If the owner dies, all their fields, bombs and walls disappear** (R-87a).
 - **How the field looks, per viewer:**
   - Monster or map fields, and your own fields: always active.
   - Another player's red-fist field: active only once you're already in a fight with the owner. Before that it **looks harmless but still hurts you**.
@@ -323,7 +323,14 @@ Frames show **both** sides of a fight from the first action, whoever started it.
   - the white skull ends with the logout block;
   - the PZ block ends on its own timer.
 - If a middle player drops out, the fight splits into two.
-- **Death** removes all of the dead player's edges at once. A white skull on the dead player ends; red and black stay.
+- **Death** removes all of the dead player's edges at once. A white skull, logout block and PZ block on the dead player end; red, black and orange skulls stay.
+- **Death also ends everything the player left behind** (R-87a):
+  - all their walls, fields and bombs on the map, and those of their summons, disappear;
+  - all their summons disappear;
+  - their part in other players' deaths is dropped: if their team kills someone they hit or blocked before dying, they get no share, no skull and no block.
+
+  So a respawned player can only get a skull or PZ block again by something new they do after respawning, for example blocking in red fist or healing a PZ-blocked teammate.
+- Damage over time they put on enemies keeps ticking, but counts for nobody.
 - Changing mode or secure doesn't end a fight. Skulls and blocks already earned stay.
 
 ---
@@ -340,6 +347,7 @@ At death, the server looks back over **the last 5 minutes**. A player is charged
    - healed or helped one of the killers.
 3. **At least one** of their actions on the victim in that window was unjustified. An edge that was unjustified stays unjustified even if the victim fights back later.
 4. They are not at guild war with the victim.
+5. They didn't die themselves after taking part (R-87a).
 
 **Not a part in the kill:**
 

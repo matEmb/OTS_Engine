@@ -1028,6 +1028,29 @@ TEST_F(PvpScenarioTest, T55_DeathClearsEdgesButNotKillersWhiteSkull) {
 	EXPECT_EQ(SKULL_WHITE, engine.globalSkull(A, now));
 }
 
+TEST_F(PvpScenarioTest, R87a_DeadAttackerHasNoPartInALaterKill) {
+	// A and D, red fist, both attack unmarked B; A also blocks B. A dies; D finishes B two minutes later.
+	select(A, PVP_MODE_RED_FIST);
+	select(D, PVP_MODE_RED_FIST);
+	ASSERT_EQ(PvpResult::Ok, hit(A, B, 70).result);
+	ASSERT_EQ(PvpResult::Ok, walkInto(B, A).result);
+	ASSERT_EQ(PvpResult::Ok, hit(D, B, 30).result);
+	kill(A);
+	EXPECT_FALSE(engine.hasWhiteSkull(A, now));
+	EXPECT_FALSE(engine.isPzBlocked(A, now));
+
+	advance(2 * minute);
+	ASSERT_EQ(PvpResult::Ok, hit(D, B, 30).result);
+	const auto result = kill(B);
+
+	// Only D is charged, with the whole kill. A gets nothing back: no share, skull or block.
+	EXPECT_DOUBLE_EQ(0.0, shareOf(result, A));
+	EXPECT_DOUBLE_EQ(1.0, shareOf(result, D));
+	EXPECT_FALSE(engine.hasWhiteSkull(A, now));
+	EXPECT_FALSE(engine.isPzBlocked(A, now));
+	EXPECT_FALSE(engine.isLogoutBlocked(A, now));
+}
+
 // 8. Secure mode, opening aggression and frames
 
 TEST_F(PvpScenarioTest, T56_SecureOffDirectAttackOpensAggression) {

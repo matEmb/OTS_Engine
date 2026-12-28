@@ -1185,6 +1185,14 @@ void Combat::combatTileEffects(const CreatureVector &spectators, const std::shar
 		ReturnValue ret = g_game().internalAddItem(tile, item);
 		if (ret == RETURNVALUE_NOERROR) {
 			item->startDecaying();
+			// R-87a: a player's walls and fields, and their summons', disappear when the player dies.
+			if (caster) {
+				const auto &master = caster->getMaster();
+				const auto &ownerPlayer = caster->getPlayer() ? caster->getPlayer() : (master ? master->getPlayer() : nullptr);
+				if (ownerPlayer) {
+					g_game().pvp().trackField(ownerPlayer->getGUID(), item);
+				}
+			}
 			// A damaging field also hits everyone already standing on its tile, the caster included.
 			// The field items only register a step-in event, so nothing else does this.
 			const auto &field = item->getMagicField();

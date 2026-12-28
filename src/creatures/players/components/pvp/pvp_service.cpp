@@ -19,6 +19,7 @@
 #include "creatures/players/player.hpp"
 #include "database/database.hpp"
 #include "game/game.hpp"
+#include "items/item.hpp"
 #include "items/tile.hpp"
 #include "map/spectators.hpp"
 #include "utils/tools.hpp"
@@ -124,6 +125,12 @@ void PvpService::tick() {
 	m_engine.sweep(now);
 	std::erase_if(m_offline, [now](const auto &entry) {
 		return now >= entry.second.expiresAt;
+	});
+	std::erase_if(m_fields, [](auto &entry) {
+		std::erase_if(entry.second, [](const std::weak_ptr<Item> &field) {
+			return field.expired();
+		});
+		return entry.second.empty();
 	});
 	flush();
 }
@@ -556,7 +563,50 @@ std::unordered_set<uint32_t> PvpService::onPlayerDeath(const std::shared_ptr<Pla
 
 	m_engine.clearPlayer(victim->getGUID()); // R-87
 	flush();
+	removeLeftovers(victim);
 	return charged;
+}
+
+void PvpService::removeLeftovers(const std::shared_ptr<Player> &player) {
+	// R-87a: nothing from before the death may act for the player any more, so their walls, fields,
+	// bombs and summons disappear with them. Death runs in its own dispatcher task, outside any walk
+	// over a tile's items.
+	for (const auto &item : takeFields(player->getGUID())) {
+		g_game().internalRemoveItem(item);
+	}
+	const auto summons = player->getSummons(); // a copy: removing a summon edits the list
+	for (const auto &summon : summons) {
+		if (summon && !summon->isRemoved()) {
+			g_game().addMagicEffect(summon->getPosition(), CONST_ME_POFF);
+			g_game().removeCreature(summon);
+		}
+	}
+}
+
+void PvpService::trackField(uint32_t ownerGuid, const std::shared_ptr<Item> &item) {
+	if (ownerGuid == 0 || !item) {
+		return;
+	}
+	auto &fields = m_fields[ownerGuid];
+	std::erase_if(fields, [](const std::weak_ptr<Item> &field) {
+		return field.expired();
+	});
+	fields.emplace_back(item);
+}
+
+std::vector<std::shared_ptr<Item>> PvpService::takeFields(uint32_t ownerGuid) {
+	std::vector<std::shared_ptr<Item>> placed;
+	const auto it = m_fields.find(ownerGuid);
+	if (it == m_fields.end()) {
+		return placed;
+	}
+	for (const auto &field : it->second) {
+		if (const auto item = field.lock(); item && !item->isRemoved()) {
+			placed.emplace_back(item);
+		}
+	}
+	m_fields.erase(it);
+	return placed;
 }
 
 void PvpService::charge(const PvpKillShare &share, const std::shared_ptr<Player> &victim, int64_t now) const {

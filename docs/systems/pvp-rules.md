@@ -78,6 +78,11 @@ The specification leaves these points open. The code settles them as follows:
   edge either way, `PvpEngine::evaluate` lets `PvpSource::Block` through in any
   mode (dove included), and area, field, summon and chain harm already pass on
   `isOpened`.
+- **Death (R-87, R-87a):** `PvpEngine::clearPlayer` drops the dead player's
+  fights, blocks, white skull and their part in any other player's death.
+  `PvpService` keeps weak references to every wall and field a player or their
+  summon creates (`trackField`, from `Combat`); at death it removes those still on
+  the map and the player's summons, so none can act for the player again.
 
 ## Configuration
 

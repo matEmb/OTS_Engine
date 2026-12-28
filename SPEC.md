@@ -2,7 +2,7 @@
 
 Version 1.1 · 2026-12-21 · Source of truth for the PvP implementation. Test scenarios live in `scenarios.yaml`; the task brief is `docs/pvp/IMPLEMENTATION.md` maps every rule to its code.
 
-**Changes in 1.1** (the spec now matches the server): R-24 field and wall looks; R-59 fighters do not pass each other; chain spells and debuffs placed in `tryHarm` (R-17, R-74); R-39 orange wording fixed to match R-33; R-83 share split spelled out; R-67 own fields hurt the caster on every world; R-14 only red-fist fields give a PZ block, and a new field hits players already on its tiles; R-80 flat damage bonuses; R-60a walls block like their owner; R-60b modes only open a fight, and inside an open fight bodies, walls, fields and summons act whatever the mode; R-72 only a party or guild member's fight can be joined; R-70a healing by mode, and joining a fight by healing; R-71 helping a PZ-blocked player gives a PZ block; R-56 turning secure on keeps an open fight; R-16 choosing a target opens the fight; R-81 only harm or help takes part in a kill; damage-over-time ticks (Edge cases); Config table uses the real `config.lua` keys.
+**Changes in 1.1** (the spec now matches the server): R-24 field and wall looks; R-59 fighters do not pass each other; chain spells and debuffs placed in `tryHarm` (R-17, R-74); R-39 orange wording fixed to match R-33; R-83 share split spelled out; R-67 own fields hurt the caster on every world; R-14 only red-fist fields give a PZ block, and a new field hits players already on its tiles; R-80 flat damage bonuses; R-60a walls block like their owner; R-60b modes only open a fight, and inside an open fight bodies, walls, fields and summons act whatever the mode; R-87a death drops the player's part in later kills and removes their walls, fields and summons; R-72 only a party or guild member's fight can be joined; R-70a healing by mode, and joining a fight by healing; R-71 helping a PZ-blocked player gives a PZ block; R-56 turning secure on keeps an open fight; R-16 choosing a target opens the fight; R-81 only harm or help takes part in a kill; damage-over-time ticks (Edge cases); Config table uses the real `config.lua` keys.
 
 This spec defines Open PvP combat for implementation: who may harm whom, how aggression is recorded, which skulls and frames each viewer sees, and how kills are judged. Rules carry IDs (R-xx) so code and tests can cite them. Where the project rule differs from retail Tibia, a **Retail note** says so and a config flag picks the behaviour.
 
@@ -375,6 +375,13 @@ A death is judged once, at the moment of death, from the edges into the victim o
 
 **R-87 Death clears.** All edges to and from the dead player are removed at once. Their frames, yellow skulls and the yellow skulls others had for them disappear. White skull on the dead player ends; red and black stay.
 
+**R-87a Death ends the player's part in the fight.** Nothing the player did before dying can be charged to them afterwards:
+
+- Their part in any other player's death is dropped. If their team kills someone they attacked, blocked or debuffed before dying, they get no share, no unjustified points, no white skull and no block from it (R-81 sees only living participants).
+- Every wall, field and bomb they or their summons put on the map disappears, and so do their summons. None of them can open a fight, give a skull or a block, or hurt anyone in their name.
+
+Damage-over-time conditions they put on other players keep ticking, but count for nobody. Unjustified kills charged before the death, orange skulls and red and black skulls stay.
+
 ### Edge cases
 
 - **Logout attempt** while logout-blocked is refused; disconnect keeps the character in the world until the block ends.
@@ -382,7 +389,7 @@ A death is judged once, at the moment of death, from the edges into the victim o
 - **Stacks.** A skulled player standing on a stack with unmarked players can still be targeted from a battle list or by direct click.
 - **Victim changes skull mid-fight.** Justification is evaluated per action; an edge opened unjustified stays unjustified (R-82) even if the victim gains a skull later.
 - **Situation split.** When a middle player's edges die, the situation splits into two; side membership is recomputed (R-04).
-- **Owner offline.** Fields and summons still act for their owner with the snapshot mode; an unjustified kill is still charged.
+- **Owner offline.** Fields and summons still act for their owner with the snapshot mode; an unjustified kill is still charged. A dead owner has none left (R-87a).
 - **Invisible victim.** Area damage hits an invisible player when the caster is in red fist or the pair is already in aggression; direct targeting cannot pick them.
 - **Mode switch to dove mid-fight** stops new harm to non-aggressors but does not clear blocks or skulls already earned.
 - **Damage over time.** Burning, poison and similar ticks are not judged again and do not refresh edges or blocks; the hit that applied the condition was judged. Their damage still counts toward kill shares (R-83).

@@ -21,6 +21,7 @@
 #endif
 
 class Creature;
+class Item;
 class Player;
 enum CreatureMark_t : uint8_t;
 enum ReturnValue : uint16_t;
@@ -111,8 +112,13 @@ public:
 	bool trySupport(const std::shared_ptr<Creature> &helper, const std::shared_ptr<Creature> &target);
 	bool tryJoin(const std::shared_ptr<Player> &joiner, const std::shared_ptr<Player> &target);
 
-	/// Judges the death, charges the killers and clears the victim. Returns players with an unjustified kill.
+	/// Judges the death, charges the killers and clears the victim. Removes the victim's walls, fields
+	/// and summons (R-87a). Returns players with an unjustified kill.
 	std::unordered_set<uint32_t> onPlayerDeath(const std::shared_ptr<Player> &victim);
+	/// Remembers a wall or field that a player or their summon put on the map (R-87a).
+	void trackField(uint32_t ownerGuid, const std::shared_ptr<Item> &item);
+	/// The owner's tracked walls and fields that are still on the map. Forgets all of them.
+	[[nodiscard]] std::vector<std::shared_ptr<Item>> takeFields(uint32_t ownerGuid);
 
 	[[nodiscard]] bool isAtWar(const std::shared_ptr<Player> &first, const std::shared_ptr<Player> &second) const;
 	[[nodiscard]] bool isLogoutBlocked(uint32_t playerGuid) const;
@@ -148,8 +154,11 @@ private:
 	void refreshAppearance(const std::shared_ptr<Player> &player) const;
 	/// Walls look open or closed depending on the viewer, so they change with the viewer's situation.
 	void refreshFields(const std::shared_ptr<Player> &viewer) const;
+	void removeLeftovers(const std::shared_ptr<Player> &player);
 
 	std::unordered_map<uint32_t, std::weak_ptr<Player>> m_players; // by GUID
+	// Weak: a field that decays or is removed is simply skipped.
+	std::unordered_map<uint32_t, std::vector<std::weak_ptr<Item>>> m_fields; // by owner GUID
 	std::unordered_map<uint32_t, OfflineRelations> m_offline;
 	PvpEngine m_engine { *this };
 };

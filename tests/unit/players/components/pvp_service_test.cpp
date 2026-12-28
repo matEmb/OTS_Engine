@@ -12,6 +12,8 @@
 #include "creatures/players/components/pvp/expert_pvp.hpp"
 #include "creatures/players/grouping/groups.hpp"
 #include "creatures/players/player.hpp"
+#include "items/item.hpp"
+#include "items/tile.hpp"
 #include "utils/const.hpp"
 
 #include <gtest/gtest.h>
@@ -265,6 +267,32 @@ TEST_F(PvpServiceTest, FieldOfAnyModeHurtsOnceTheFightIsOpen) {
 	ASSERT_TRUE(pvp.tryHarm(attacker, owner, PvpSource::Direct));
 	EXPECT_EQ(PvpFieldHit::Damaged, pvp.stepInField(doveBomb, attacker));
 	EXPECT_TRUE(pvp.fieldLooksActive(doveBomb, attacker));
+}
+
+TEST_F(PvpServiceTest, TakesOnlyTheDeadOwnersPlacedFields) {
+	// R-87a: at death the owner's walls and fields still on the map are removed, nothing else.
+	const auto tile = std::make_shared<DynamicTile>(Position(100, 100, 7));
+	const auto wall = std::make_shared<Item>(ITEM_MAGICWALL_SAFE, 1);
+	const auto field = std::make_shared<Item>(ITEM_FIREFIELD_PVP_FULL, 1);
+	const auto gone = std::make_shared<Item>(ITEM_POISONFIELD_PVP, 1); // already removed from the map
+	auto decayed = std::make_shared<Item>(ITEM_ENERGYFIELD_PVP, 1);
+	const auto othersField = std::make_shared<Item>(ITEM_FIREFIELD_PVP_FULL, 1);
+	for (const auto &item : { wall, field, decayed, othersField }) {
+		item->setParent(tile);
+	}
+	pvp.trackField(1, wall);
+	pvp.trackField(1, field);
+	pvp.trackField(1, gone);
+	pvp.trackField(1, decayed);
+	pvp.trackField(2, othersField);
+	decayed.reset();
+
+	const auto taken = pvp.takeFields(1);
+	ASSERT_EQ(2U, taken.size());
+	EXPECT_EQ(wall, taken[0]);
+	EXPECT_EQ(field, taken[1]);
+	EXPECT_TRUE(pvp.takeFields(1).empty());
+	EXPECT_EQ(1U, pvp.takeFields(2).size());
 }
 
 TEST_F(PvpServiceTest, LeavingRedFistKeepsSecureOff) {

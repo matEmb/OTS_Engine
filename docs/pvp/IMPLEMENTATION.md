@@ -69,6 +69,7 @@ and `pvp_service_test.cpp`.
 | R-75, R-76 | `PvpEngine::evaluate` (`FriendlyFire`); `PvpService::judgeHarm` |
 | R-77 | `PvpView::atWar` in `isJustified`, `modeAllows`, `judgeDeath` |
 | R-87 | `PvpEngine::clearPlayer` → `AggressionGraph::erasePlayer` |
+| R-87a | `PvpEngine::clearPlayer` drops the player's participations; `Combat` item creation → `PvpService::trackField`; `PvpService::onPlayerDeath` → `removeLeftovers` |
 
 ## Gate audit
 
