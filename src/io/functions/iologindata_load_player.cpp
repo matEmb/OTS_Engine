@@ -1076,7 +1076,6 @@ void IOLoginDataLoad::loadPlayerUpdateSystem(const std::shared_ptr<Player> &play
 	}
 
 	player->updateBaseSpeed();
-	player->updateInventoryWeight();
 	player->updateItemsLight(true);
 }
 

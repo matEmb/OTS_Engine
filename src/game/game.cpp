@@ -4004,8 +4004,8 @@ ReturnValue Game::collectRewardChestItems(const std::shared_ptr<Player> &player,
 	uint32_t movedRewardItems = 0;
 	std::string lootedItemsMessage;
 	for (const auto &item : rewardItemsVector) {
-		// Stop if player not have free capacity
-		if (item && player->getCapacity() < item->getWeight()) {
+		// Item weight is ignored, only the group flag can prevent picking up items
+		if (item && player->hasFlag(PlayerFlags_t::CannotPickupItem)) {
 			player->sendCancelMessage(RETURNVALUE_NOTENOUGHCAPACITY);
 			break;
 		}

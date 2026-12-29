@@ -126,6 +126,8 @@ static constexpr uint16_t PLAYER_MAX_SPEED = std::numeric_limits<uint16_t>::max(
 static constexpr uint16_t PLAYER_MAX_STAFF_SPEED = 65535;
 static constexpr uint16_t PLAYER_MIN_SPEED = 10;
 static constexpr uint8_t PLAYER_SOUND_HEALTH_CHANGE = 10;
+// Every player has 5000.00 oz, regardless of level, bonuses or carried items
+static constexpr uint32_t PLAYER_FIXED_CAPACITY = 500000;
 
 class Player final : public Creature, public Cylinder, public Bankable {
 public:
@@ -1614,7 +1616,6 @@ private:
 	void addExperience(const std::shared_ptr<Creature> &target, uint64_t exp, bool sendText = false);
 	void removeExperience(uint64_t exp, bool sendText = false);
 
-	void updateInventoryWeight();
 	void updateSerenityState();
 
 	void setNextWalkActionTask(const std::shared_ptr<Task> &task);
@@ -1786,7 +1787,6 @@ private:
 	uint32_t testIP = 0;
 #endif
 
-	uint32_t inventoryWeight = 0;
 	uint32_t capacity = 40000;
 	uint32_t bonusCapacity = 0;
 

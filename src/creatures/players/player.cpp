@@ -1070,20 +1070,6 @@ int32_t Player::getCleavePercent(bool useCharges) const {
 	return result;
 }
 
-void Player::updateInventoryWeight() {
-	if (hasFlag(PlayerFlags_t::HasInfiniteCapacity)) {
-		return;
-	}
-
-	inventoryWeight = 0;
-	for (int i = CONST_SLOT_FIRST; i <= CONST_SLOT_LAST; ++i) {
-		const auto &item = inventory[i];
-		if (item) {
-			inventoryWeight += item->getWeight();
-		}
-	}
-}
-
 phmap::flat_hash_map<uint8_t, std::shared_ptr<Item>> Player::getAllSlotItems() const {
 	phmap::flat_hash_map<uint8_t, std::shared_ptr<Item>> itemMap;
 	for (uint8_t i = CONST_SLOT_FIRST; i <= CONST_SLOT_LAST; ++i) {
@@ -4538,20 +4524,9 @@ void Player::sendForgingData() const {
 	}
 }
 
-bool Player::hasCapacity(const std::shared_ptr<Item> &item, uint32_t count) const {
-	if (hasFlag(PlayerFlags_t::CannotPickupItem)) {
-		return false;
-	}
-
-	if (hasFlag(PlayerFlags_t::HasInfiniteCapacity) || item->getTopParent().get() == this) {
-		return true;
-	}
-
-	uint32_t itemWeight = item->getContainer() != nullptr ? item->getWeight() : item->getBaseWeight();
-	if (item->isStackable()) {
-		itemWeight *= count;
-	}
-	return itemWeight <= getFreeCapacity();
+bool Player::hasCapacity(const std::shared_ptr<Item> & /*item*/, uint32_t /*count*/) const {
+	// Item weight is ignored, only the group flag can prevent picking up items
+	return !hasFlag(PlayerFlags_t::CannotPickupItem);
 }
 
 ReturnValue Player::queryAdd(int32_t index, const std::shared_ptr<Thing> &thing, uint32_t count, uint32_t flags, const std::shared_ptr<Creature> &) {
@@ -5429,7 +5404,7 @@ uint32_t Player::getBaseCapacity() const {
 	if (hasFlag(PlayerFlags_t::HasInfiniteCapacity)) {
 		return std::numeric_limits<uint32_t>::max();
 	}
-	return capacity;
+	return PLAYER_FIXED_CAPACITY;
 }
 
 uint32_t Player::getCapacity() const {
@@ -5439,7 +5414,7 @@ uint32_t Player::getCapacity() const {
 	if (hasFlag(PlayerFlags_t::HasInfiniteCapacity)) {
 		return std::numeric_limits<uint32_t>::max();
 	}
-	return capacity + bonusCapacity + varStats[STAT_CAPACITY] + (m_wheelPlayer.getStat(WheelStat_t::CAPACITY) * 100);
+	return PLAYER_FIXED_CAPACITY;
 }
 
 uint32_t Player::getBonusCapacity() const {
@@ -5450,13 +5425,8 @@ uint32_t Player::getBonusCapacity() const {
 }
 
 uint32_t Player::getFreeCapacity() const {
-	if (hasFlag(PlayerFlags_t::CannotPickupItem)) {
-		return 0;
-	} else if (hasFlag(PlayerFlags_t::HasInfiniteCapacity)) {
-		return std::numeric_limits<uint32_t>::max();
-	} else {
-		return std::max<int32_t>(0, getCapacity() - inventoryWeight);
-	}
+	// Carried items do not consume capacity
+	return getCapacity();
 }
 
 ItemsTierCountList Player::getInventoryItemsId(bool ignoreStoreInbox /* false */) const {
@@ -6038,7 +6008,6 @@ void Player::updateSaleShopList() {
 }
 
 void Player::updateState() {
-	updateInventoryWeight();
 	updateItemsLight();
 	sendInventoryIds();
 	sendStats();
@@ -8511,7 +8480,6 @@ void Player::postAddNotification(const std::shared_ptr<Thing> &thing, const std:
 			requireListUpdate = oldParent != getPlayer();
 		}
 
-		updateInventoryWeight();
 		updateItemsLight();
 		sendInventoryIds();
 		sendStats();
@@ -8565,7 +8533,6 @@ void Player::postRemoveNotification(const std::shared_ptr<Thing> &thing, const s
 			requireListUpdate = copyNewParent != thisPlayer;
 		}
 
-		updateInventoryWeight();
 		updateItemsLight();
 		sendInventoryIds();
 		sendStats();
@@ -9197,11 +9164,7 @@ ReturnValue Player::addItemFromStash(uint16_t itemId, uint32_t itemCount) {
 		return RETURNVALUE_NOTPOSSIBLE;
 	}
 
-	double availableCapacity = getFreeCapacity();
-	double itemWeight = itemType.weight;
-
-	auto maxRetrievableByWeight = static_cast<uint32_t>(availableCapacity / itemWeight);
-	uint32_t retrievableCount = std::min(maxRetrievableByWeight, itemCount);
+	const uint32_t retrievableCount = hasFlag(PlayerFlags_t::CannotPickupItem) ? 0 : itemCount;
 
 	if (retrievableCount == 0) {
 		sendMessageDialog("Not enough capacity. You could not retrieve any items.");
@@ -9286,7 +9249,7 @@ ReturnValue Player::addItemFromStash(uint16_t itemId, uint32_t itemCount) {
 	batchUpdate.addContainers(containersCache);
 
 	if (itemType.stackable) {
-		while (remainingToRetrieve > 0 && availableCapacity >= itemWeight) {
+		while (remainingToRetrieve > 0) {
 			uint32_t addValue = std::min<uint32_t>(itemType.stackSize, remainingToRetrieve);
 			remainingToRetrieve -= addValue;
 
@@ -9309,7 +9272,6 @@ ReturnValue Player::addItemFromStash(uint16_t itemId, uint32_t itemCount) {
 					addValue -= stackableCount;
 					addedItemCount += stackableCount;
 					itemAdded = true;
-					availableCapacity -= stackableCount * itemWeight;
 
 					if (stackableItem->getItemCount() >= stackableItem->getStackSize()) {
 						it = stackableItemsCache.erase(it);
@@ -9328,9 +9290,6 @@ ReturnValue Player::addItemFromStash(uint16_t itemId, uint32_t itemCount) {
 
 				if (targetContainer->capacity() > targetContainer->size()) {
 					uint32_t toCreate = std::min<uint32_t>(addValue, itemType.stackSize);
-					if (availableCapacity < toCreate * itemWeight) {
-						break;
-					}
 
 					const auto &newItem = Item::createItemBatch(itemId, toCreate, 0);
 					if (!newItem) {
@@ -9343,7 +9302,6 @@ ReturnValue Player::addItemFromStash(uint16_t itemId, uint32_t itemCount) {
 						onSendContainer(targetContainer);
 					}
 					addedItemCount += toCreate;
-					availableCapacity -= toCreate * itemWeight;
 					addValue -= toCreate;
 					itemAdded = true;
 				}
@@ -9400,13 +9358,7 @@ ReturnValue Player::addItemFromStash(uint16_t itemId, uint32_t itemCount) {
 		updateState();
 	}
 
-	availableCapacity = getFreeCapacity();
-	bool limitedByCapacity = (addedItemCount < itemCount) && (availableCapacity < itemWeight);
-	bool limitedBySlots = (addedItemCount < retrievableCount) && !limitedByCapacity;
-
-	if (limitedByCapacity) {
-		sendMessageDialog("Not enough capacity. You could not retrieve all items.");
-	} else if (limitedBySlots) {
+	if (addedItemCount < retrievableCount) {
 		sendMessageDialog("Not enough space. You could not retrieve all items.");
 	}
 
@@ -10674,14 +10626,7 @@ void Player::retrieveAllItemsFromDepotSearch(uint16_t itemId, uint8_t tier, bool
 		totalCount += item->getItemAmount();
 	}
 
-	double freeCap = getFreeCapacity();
-	const ItemType &it = Item::items[itemId];
-	double unitWeight = it.weight;
-
-	uint32_t maxByWeight = unitWeight > 0.0
-		? static_cast<uint32_t>(freeCap / unitWeight)
-		: totalCount;
-	uint32_t retrievableCount = std::min(totalCount, maxByWeight);
+	const uint32_t retrievableCount = hasFlag(PlayerFlags_t::CannotPickupItem) ? 0 : totalCount;
 
 	uint32_t actuallyRetrieved = 0;
 	AddItemBatchOptions options;
@@ -10703,8 +10648,8 @@ void Player::retrieveAllItemsFromDepotSearch(uint16_t itemId, uint8_t tier, bool
 		if (totalRemoved >= actuallyRetrieved) {
 			break;
 		}
-		uint16_t amountToRemove = std::min<uint16_t>(
-			static_cast<uint16_t>(actuallyRetrieved - totalRemoved),
+		const uint32_t amountToRemove = std::min<uint32_t>(
+			actuallyRetrieved - totalRemoved,
 			item->getItemAmount()
 		);
 		if (removeItem(item, amountToRemove) == RETURNVALUE_NOERROR) {
@@ -10722,7 +10667,7 @@ void Player::retrieveAllItemsFromDepotSearch(uint16_t itemId, uint8_t tier, bool
 	}
 
 	if (actuallyRetrieved < retrievableCount) {
-		sendCancelMessage(RETURNVALUE_NOTENOUGHCAPACITY);
+		sendCancelMessage(RETURNVALUE_NOTENOUGHROOM);
 	}
 
 	requestDepotSearchItem(itemId, tier);
