@@ -38,16 +38,14 @@ local function onPlayerAttackMonster(player, target)
 		return
 	end
 
-	-- It will only execute if the player has the second taint
-	if player:getTaintNameByNumber(2) ~= nil then
-		local chance = math.random(1, 200)
-		local spawnPosition = player:getPosition()
-		if chance == 1 then -- 0.5% chance
-			local foundMonsterName = player:getSoulWarZoneMonster()
-			if foundMonsterName ~= nil then
-				scheduleMonsterCreation(player, monster, foundMonsterName, spawnPosition)
-			end
-		end
+	-- This runs on every hit in the game, so the taint (a KV read) is checked last.
+	if math.random(1, 200) ~= 1 then -- 0.5% chance
+		return
+	end
+
+	local foundMonsterName = player:getSoulWarZoneMonster()
+	if foundMonsterName ~= nil and player:getTaintNameByNumber(2) ~= nil then
+		scheduleMonsterCreation(player, monster, foundMonsterName, player:getPosition())
 	end
 end
 
@@ -57,14 +55,12 @@ local function onMonsterAttackPlayer(target, primaryValue, secondaryValue)
 		return primaryValue, secondaryValue
 	end
 
-	if targetPlayer:getTaintNameByNumber(3) ~= nil then
-		local monsterZone = targetPlayer:getSoulWarZoneMonster()
-		if monsterZone ~= nil then
-			logger.debug("Player {} have third taint, primary value {}, secondary {}", targetPlayer:getName(), primaryValue, secondaryValue)
-			primaryValue = primaryValue + math.ceil(primaryValue * 0.15)
-			secondaryValue = secondaryValue + math.ceil(secondaryValue * 0.15)
-			logger.debug("Primary value after {}, secondary {}", primaryValue, secondaryValue)
-		end
+	-- Zone first: outside Soul War this never reads the taint from the KV store.
+	if targetPlayer:getSoulWarZoneMonster() ~= nil and targetPlayer:getTaintNameByNumber(3) ~= nil then
+		logger.debug("Player {} have third taint, primary value {}, secondary {}", targetPlayer:getName(), primaryValue, secondaryValue)
+		primaryValue = primaryValue + math.ceil(primaryValue * 0.15)
+		secondaryValue = secondaryValue + math.ceil(secondaryValue * 0.15)
+		logger.debug("Primary value after {}, secondary {}", primaryValue, secondaryValue)
 	end
 
 	return primaryValue, secondaryValue
