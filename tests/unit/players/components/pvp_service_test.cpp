@@ -9,6 +9,8 @@
 
 #include "creatures/players/components/pvp/pvp_service.hpp"
 
+#include "creatures/monsters/monster.hpp"
+#include "creatures/monsters/monsters.hpp"
 #include "creatures/players/components/pvp/expert_pvp.hpp"
 #include "creatures/players/grouping/groups.hpp"
 #include "creatures/players/player.hpp"
@@ -161,6 +163,44 @@ TEST_F(PvpServiceTest, TurningSecureModeOffAllowsChosenTargetOnly) {
 	EXPECT_EQ(RETURNVALUE_NOERROR, pvp.canHarm(attacker, victim, PvpSource::Direct));
 	EXPECT_TRUE(pvp.tryHarm(attacker, victim, PvpSource::Direct));
 	EXPECT_EQ(SKULL_WHITE, attacker->getSkull());
+}
+
+TEST_F(PvpServiceTest, OwnerMayAttackOwnSummonButNotOwnFamiliar) {
+	// R-69. Players and summons have no map tile, like the other tests here.
+	const auto owner = addPlayer(1, PVP_MODE_DOVE);
+	const auto other = addPlayer(2, PVP_MODE_WHITE_HAND);
+	const auto makeSummon = [&](bool familiar) {
+		auto type = std::make_shared<MonsterType>(familiar ? "test familiar" : "test summon");
+		type->info.isFamiliar = familiar;
+		auto summon = std::make_shared<Monster>(type);
+		summon->setMaster(owner);
+		return summon;
+	};
+	const auto summon = makeSummon(false);
+	const auto familiar = makeSummon(true);
+
+	// Dove with secure on: the owner may still hit their summon, by any means, and nothing is recorded.
+	for (const auto source : { PvpSource::Direct, PvpSource::Area, PvpSource::Chain }) {
+		EXPECT_EQ(RETURNVALUE_NOERROR, pvp.canHarm(owner, summon, source));
+		EXPECT_NE(RETURNVALUE_NOERROR, pvp.canHarm(owner, familiar, source));
+	}
+	EXPECT_TRUE(pvp.tryHarm(owner, summon, PvpSource::Direct));
+	EXPECT_FALSE(pvp.isLogoutBlocked(1));
+	const auto ownField = ExpertPvp::makeFieldContext(1, PVP_MODE_DOVE, true, ITEM_FIREFIELD_PVP_FULL, true);
+	EXPECT_EQ(PvpFieldHit::Damaged, pvp.stepInField(ownField, summon));
+	EXPECT_EQ(PvpFieldHit::Ignored, pvp.stepInField(ownField, familiar));
+
+	// Another player: a summon or familiar is attacked exactly when its owner may be.
+	for (const auto &target : { std::shared_ptr<Creature>(summon), std::shared_ptr<Creature>(familiar) }) {
+		EXPECT_EQ(RETURNVALUE_TURNSECUREMODETOATTACKUNMARKEDPLAYERS, pvp.canHarm(other, target, PvpSource::Direct));
+	}
+	pvp.requestTactics(other, PVP_MODE_WHITE_HAND, false);
+	EXPECT_TRUE(pvp.tryHarm(other, familiar, PvpSource::Direct));
+	EXPECT_TRUE(pvp.hasAttacked(2, 1));
+	// With the fight open on the owner, secure back on still allows both.
+	pvp.requestTactics(other, PVP_MODE_WHITE_HAND, true);
+	EXPECT_EQ(RETURNVALUE_NOERROR, pvp.canHarm(other, summon, PvpSource::Direct));
+	EXPECT_EQ(RETURNVALUE_NOERROR, pvp.canHarm(other, familiar, PvpSource::Direct));
 }
 
 TEST_F(PvpServiceTest, CuttingAWildGrowthAttacksItsOwner) {

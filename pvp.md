@@ -302,9 +302,10 @@ See section 9: yellow hand and red fist, unmarked party or guild member under at
 - **Other modes**: attacks only players the owner already has an open pair with.
 - A summon's hits count as the owner's harm: they refresh the owner's edges and blocks, but they are not direct attacks.
 - Summon damage gets **no Wheel bonus**, and is 50% against players.
-- **Attacking a player's summon is attacking its owner**: you get an edge to the owner, with the same secure and table rules.
-- Summons of your party or guild members can't be attacked.
-- You may kill your own summon only in yellow hand or red fist.
+- **Attacking a player's summon or familiar is attacking its owner**: you get an edge to the owner, with the same secure and table rules. You can attack them exactly when you could attack the owner, and once you fight the owner, you can attack their summons and familiar too, even with secure on.
+- Summons and familiars of your party or guild members can't be attacked.
+- **You can always attack your own summon** (utevo res), in any mode and with secure on: directly, with area spells or with fields. Nothing is recorded.
+- **You can never hurt your own familiar**, by any means.
 
 ---
 

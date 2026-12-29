@@ -12,6 +12,7 @@
 #include "config/configmanager.hpp"
 #include "creatures/combat/combat.hpp"
 #include "creatures/creature.hpp"
+#include "creatures/monsters/monster.hpp"
 #include "creatures/players/components/pvp/expert_pvp.hpp"
 #include "creatures/players/grouping/groups.hpp"
 #include "creatures/players/grouping/guild.hpp"
@@ -44,6 +45,11 @@ namespace {
 		}
 		const auto &master = creature->getMaster();
 		return master ? master->getPlayer() : nullptr;
+	}
+
+	[[nodiscard]] bool isFamiliar(const std::shared_ptr<Creature> &creature) {
+		const auto &monster = creature ? creature->getMonster() : nullptr;
+		return monster && monster->isFamiliar();
 	}
 
 	/// Staff characters neither take part in PvP nor change its state.
@@ -303,10 +309,11 @@ PvpHarm PvpService::judgeHarm(const std::shared_ptr<Creature> &attacker, const s
 
 	const auto tactics = tacticsOf(attacker);
 	if (attackerOwner == targetOwner) {
-		// R-69: only a player in yellow hand or red fist may hit their own summon.
+		// R-69: a player may always hit their own summon, in any mode and with secure on, but never
+		// their own familiar. Nothing is recorded.
 		if (attacker->getPlayer() && !target->getPlayer()) {
 			harm.managed = true;
-			harm.decision.result = tactics.mode == PVP_MODE_YELLOW_HAND || tactics.mode == PVP_MODE_RED_FIST ? PvpResult::Ok : PvpResult::SkipMode;
+			harm.decision.result = isFamiliar(target) ? PvpResult::RefuseProtected : PvpResult::Ok;
 		}
 		return harm;
 	}
@@ -406,6 +413,9 @@ PvpFieldHit PvpService::stepInField(const ExpertFieldContext &field, const std::
 	}
 
 	if (victim->getGUID() == field.ownerGuid) {
+		if (isFamiliar(creature)) {
+			return PvpFieldHit::Ignored; // R-69: the owner's attacks never hurt their own familiar
+		}
 		return !creature->getPlayer() || getRules().fieldHurtsCaster ? PvpFieldHit::Damaged : PvpFieldHit::Ignored; // R-67
 	}
 

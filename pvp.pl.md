@@ -298,9 +298,10 @@ Patrz punkt 9: Yellow Hand i Red Fist, nieoznaczony członek drużyny lub gildii
 - **Inne tryby**: atakuje tylko graczy, z którymi właściciel ma już otwartą parę.
 - Ciosy summona liczą się jako szkoda wyrządzona przez właściciela: odświeżają jego krawędzie i blokady, ale nie są atakami bezpośrednimi.
 - Obrażenia summona **nie dostają bonusu z Wheel of Destiny** i wynoszą 50% wobec graczy.
-- **Atak na summona gracza to atak na jego właściciela**: dostajesz krawędź do właściciela, według tych samych zasad trybu bezpiecznego i tabeli.
-- Summonów członków twojej drużyny lub gildii nie można atakować.
-- Własnego summona można zabić tylko w Yellow Hand lub Red Fist.
+- **Atak na summona lub familiara gracza to atak na jego właściciela**: dostajesz krawędź do właściciela, według tych samych zasad trybu bezpiecznego i tabeli. Możesz ich atakować dokładnie wtedy, gdy możesz zaatakować właściciela, a gdy już walczysz z właścicielem, możesz atakować także jego summony i familiara, nawet przy włączonym secure.
+- Summonów i familiarów członków twojej drużyny lub gildii nie można atakować.
+- **Własnego summona możesz zawsze zaatakować** (utevo res), w każdym trybie i przy włączonym secure: bezpośrednio, czarami obszarowymi lub polami. Nic nie jest zapisywane.
+- **Własnemu familiarowi nigdy nie możesz zaszkodzić**, w żaden sposób.
 - **Summony znikają, gdy ich właściciel zginie** (R-87a).
 
 ---
