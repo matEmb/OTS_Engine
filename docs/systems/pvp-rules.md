@@ -67,8 +67,8 @@ The specification leaves these points open. The code settles them as follows:
   count toward kill shares and never get Wheel of Destiny bonuses (R-80). Summon
   hits get none either, because their attacker is the summon, not the player.
 - **Healing (R-70a, R-71):** a helper outside the fight is judged by hand mode,
-  which `PvpService` passes to the engine. White hand helps a harmed (damaged or
-  blocked) unmarked teammate; yellow hand also helps skulled players and joins a
+  which `PvpService` passes to the engine. White hand helps an unmarked
+  teammate who is in a fight, even before any damage; yellow hand also helps skulled players and joins a
   teammate's fight by healing; red fist helps anyone. Helping a PZ-blocked player
   PZ-blocks the helper.
 - **Walls (R-60a):** a wall blocks whom its owner's body would block, in the

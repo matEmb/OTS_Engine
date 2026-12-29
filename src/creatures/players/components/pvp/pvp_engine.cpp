@@ -549,16 +549,6 @@ bool PvpEngine::attackedByOpponent(uint32_t target, int64_t now) const {
 	});
 }
 
-bool PvpEngine::harmedByOpponent(uint32_t target, int64_t now) const {
-	const auto victimIt = m_participants.find(target);
-	if (victimIt == m_participants.end()) {
-		return false;
-	}
-	return std::ranges::any_of(victimIt->second, [&](const auto &entry) {
-		return entry.second.harmed && hasLiveEdge(entry.first, target, now);
-	});
-}
-
 PvpEngine::SupportKind PvpEngine::supportKind(uint32_t helper, uint32_t target, PvpMode_t mode, int64_t now) const {
 	if (helper == target || m_rules.supportRule == PvpSupportRule::Retail || !inAggression(target, now)) {
 		return SupportKind::Free;
@@ -577,12 +567,12 @@ PvpEngine::SupportKind PvpEngine::supportKind(uint32_t helper, uint32_t target, 
 		return SupportKind::Support;
 	}
 
-	// R-70a: an outsider's mode decides. An unmarked party or guild member under attack can be defended.
+	// R-70a: an outsider's mode decides. An unmarked party or guild member in a fight can be helped.
 	const bool defendsAlly = isAlly(helper, target) && !isMarked(target, now);
 	switch (mode) {
 		case PVP_MODE_WHITE_HAND:
-			// Only once an attacker really damaged or blocked them; this joins nobody.
-			return defendsAlly && harmedByOpponent(target, now) ? SupportKind::Support : SupportKind::Refused;
+			// Being in a fight (framed) is enough, no damage or block needed; this joins nobody.
+			return defendsAlly ? SupportKind::Support : SupportKind::Refused;
 		case PVP_MODE_YELLOW_HAND:
 			if (isMarked(target, now)) {
 				return SupportKind::Support;

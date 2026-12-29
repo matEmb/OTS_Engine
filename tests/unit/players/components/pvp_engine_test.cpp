@@ -281,16 +281,13 @@ TEST_F(PvpScenarioTest, T06_SecureOffJoinCountsAsAttackAndAllowsHealing) {
 	EXPECT_TRUE(engine.trySupport(C, A, tactics(C).mode, now));
 }
 
-TEST_F(PvpScenarioTest, R70a_WhiteHandHealsAHarmedTeammateWithoutJoining) {
+TEST_F(PvpScenarioTest, R70a_WhiteHandHealsATeammateInAFightWithoutJoining) {
 	view.party = { { B, 1 }, { C, 1 } };
 	select(A, PVP_MODE_RED_FIST);
-	// A opens a fight on B without damage: the "non-damaging aggression" trick.
+	// A opens a fight on B without damage: being in the fight is enough.
 	ASSERT_EQ(PvpResult::Ok, engine.tryHarm(action(A, B), now).result);
 
-	EXPECT_FALSE(engine.canSupport(C, B, PVP_MODE_WHITE_HAND, now));
 	EXPECT_FALSE(engine.canSupport(C, B, PVP_MODE_DOVE, now));
-
-	engine.recordDamage(A, B, 50, now);
 	EXPECT_TRUE(engine.trySupport(C, B, PVP_MODE_WHITE_HAND, now));
 	EXPECT_FALSE(engine.hasLiveEdge(C, A, now)); // healing joins nobody in white hand
 	EXPECT_FALSE(engine.isPzBlocked(C, now));
@@ -300,12 +297,26 @@ TEST_F(PvpScenarioTest, R70a_WhiteHandHealsAHarmedTeammateWithoutJoining) {
 	EXPECT_FALSE(engine.canSupport(E, B, PVP_MODE_WHITE_HAND, now));
 }
 
-TEST_F(PvpScenarioTest, R70a_BlockCountsAsHarmForWhiteHandHealing) {
+TEST_F(PvpScenarioTest, R70a_WhiteHandHealsABlockedTeammate) {
 	view.party = { { B, 1 }, { C, 1 } };
 	select(A, PVP_MODE_RED_FIST);
 	ASSERT_EQ(PvpResult::Ok, walkInto(B, A).result); // A blocks B
 
 	EXPECT_TRUE(engine.canSupport(C, B, PVP_MODE_WHITE_HAND, now));
+}
+
+TEST_F(PvpScenarioTest, R70a_WhiteHandHealsAnUnmarkedTeammateWhoAttacked) {
+	view.party = { { B, 1 }, { C, 1 } };
+	select(A, PVP_MODE_RED_FIST);
+	ASSERT_EQ(PvpResult::Ok, hit(A, F).result); // A is skulled
+	select(B, PVP_MODE_YELLOW_HAND);
+	ASSERT_EQ(PvpResult::Ok, hit(B, A).result); // justified: B stays unmarked, and nobody attacks B
+	ASSERT_EQ(SKULL_NONE, engine.globalSkull(B, now));
+	ASSERT_TRUE(engine.isPzBlocked(B, now));
+
+	EXPECT_TRUE(engine.trySupport(C, B, PVP_MODE_WHITE_HAND, now));
+	EXPECT_FALSE(engine.hasLiveEdge(C, A, now));
+	EXPECT_TRUE(engine.isPzBlocked(C, now)); // R-71: B is PZ-blocked
 }
 
 TEST_F(PvpScenarioTest, R70a_YellowHandHealJoinsAgainstTheAttackers) {

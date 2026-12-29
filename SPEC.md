@@ -327,7 +327,7 @@ function trySupport(s: Player, t: Player, act: SupportAction): Result {
   let join = false;
   if (!onSide) switch (s.mode) {
     case DOVE:   return REFUSE_NOT_IN_COMBAT;               // "You are not part of this fight."
-    case WHITE:  if (!(defendsAlly && opp.some(o => liveEdge(o, t) && harmed(o, t)))) return REFUSE_NOT_IN_COMBAT; break;
+    case WHITE:  if (!defendsAlly) return REFUSE_NOT_IN_COMBAT; break;
     case YELLOW: if (isMarked(t)) break;
                  if (!(defendsAlly && opp.some(o => liveEdge(o, t)))) return REFUSE_NOT_IN_COMBAT;
                  join = true; break;
@@ -349,11 +349,11 @@ function trySupport(s: Player, t: Player, act: SupportAction): Result {
 | Helper's mode | May help | Effect |
 | --- | --- | --- |
 | Dove | Nobody | — |
-| White hand | An unmarked party or guild member, once an attacker has damaged or blocked them | Support only; joins no fight |
+| White hand | An unmarked party or guild member in a fight, even before any damage | Support only; joins no fight |
 | Yellow hand | Any skulled player; an unmarked party or guild member under attack, even before any damage | A skulled player: support only. A party or guild member: the helper also joins the fight against each of their attackers they may justly attack (edge `helper -> attacker`, `viaJoin`), so those attackers see the helper with a yellow skull |
 | Red fist | Anyone | As yellow hand for an unmarked party or guild member under attack; support only for everyone else |
 
-An attacker *harmed* the player when it dealt them damage or blocked them; opening a fight without either (the "non-damaging aggression" trick) lets only yellow hand and red fist help. Joining by healing never gives the helper a skull or, by itself, a PZ block.
+Being in aggression is enough: no attacker has to have damaged, debuffed or blocked the player first. Joining by healing never gives the helper a skull or, by itself, a PZ block.
 
 **R-71 Cost of helping.** A successful support action on a fighter gives the helper a 60 s logout block and keeps a yellow frame on the helper for everyone in the situation. Helping a player who is PZ-blocked also PZ-blocks the helper for 60 s; defending an unmarked player who is not PZ-blocked never does. Except for R-70a joins, it creates no edge.
 

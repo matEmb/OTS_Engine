@@ -195,7 +195,7 @@ public:
 	/// Judges every victim before recording anything, so one victim cannot change the next one's result.
 	std::vector<PvpDecision> tryHarmArea(const PvpAction &action, const std::vector<uint32_t> &victims, int64_t now);
 	void recordDamage(uint32_t attacker, uint32_t victim, uint32_t amount, int64_t now);
-	/// A debuff without damage (paralyse, slow): counts like damage for assists (R-81) and white-hand healing (R-70a).
+	/// A debuff without damage (paralyse, slow): counts like damage for assists (R-81).
 	void recordHarm(uint32_t attacker, uint32_t victim, int64_t now);
 	/// R-14: casting a field that can damage players; only red fist gives a PZ block.
 	void castField(uint32_t caster, PvpMode_t mode, int64_t now);
@@ -245,7 +245,7 @@ private:
 	struct Participation {
 		int64_t lastAt = 0;
 		bool unjustified = false;
-		bool harmed = false; // dealt damage or blocked the victim (R-70)
+		bool harmed = false; // damaged, debuffed or blocked the victim (R-81)
 		std::deque<std::pair<int64_t, uint32_t>> damage;
 	};
 
@@ -275,7 +275,6 @@ private:
 	[[nodiscard]] bool shareLiveOpponent(uint32_t first, uint32_t second, int64_t now) const;
 	[[nodiscard]] bool hasJoined(uint32_t player, uint32_t joined, int64_t now) const;
 	[[nodiscard]] bool attackedByOpponent(uint32_t target, int64_t now) const;
-	[[nodiscard]] bool harmedByOpponent(uint32_t target, int64_t now) const;
 	[[nodiscard]] SupportKind supportKind(uint32_t helper, uint32_t target, PvpMode_t mode, int64_t now) const;
 	void joinAttackersByHealing(uint32_t helper, uint32_t target, PvpMode_t mode, int64_t now);
 	[[nodiscard]] const State* findState(uint32_t player) const;

@@ -254,7 +254,7 @@ This covers healing, buffs, haste, condition removal and mana transfer. Area hea
 | Healer's mode | May heal | Result |
 |---|---|---|
 | **Dove** | Nobody in someone else's fight | "You are not part of this fight." |
-| **White hand** | An **unmarked party or guild member**, but only after an attacker has **damaged, debuffed or blocked** them | Support only; joins no fight |
+| **White hand** | An **unmarked party or guild member who is in a fight** (has a frame), even before any damage | Support only; joins no fight |
 | **Yellow hand** | (a) **Any skulled player**: support only. (b) An **unmarked party or guild member who is being attacked**, even before any damage: the healer **joins the fight** | Join: edge healer → each attacker that the healer may attack **justifiably**. Those attackers see the healer with a yellow skull. No white skull for the healer. |
 | **Red fist** | **Anyone** | Like yellow hand (b) for an unmarked party or guild member under attack; support only for everyone else |
 
@@ -415,6 +415,6 @@ Monsters are **not** part of PvP: no edges, skulls or frames.
 2. **A party or guild member can't push their own fighting teammate** until they join the fight. The rule is "only from the same fight", so it applies to allies too.
 3. ~~R-59: any two fighters block each other.~~ Fixed: only opponents block each other; same-side fighters and separate fights pass (section 8).
 4. **Healing your own opponent** is allowed in both directions: the attacker may heal the victim, and the victim may heal the attacker.
-5. **White hand can't heal a teammate if the attacker has only targeted them** and hasn't yet damaged, debuffed or blocked them. Only yellow hand and red fist can.
+5. ~~White hand can't heal a teammate if the attacker has only targeted them.~~ Changed: being in a fight (having a frame) is enough; no damage, debuff or block is needed (R-70a). A teammate with a skull still needs yellow hand or red fist.
 6. **Joining by healing never gives the healer a white skull.** It skips attackers it couldn't justly attack, and doesn't refuse the heal.
 7. **The Join Aggression menu option never shows** in the client. The server side works.

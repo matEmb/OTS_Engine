@@ -250,7 +250,7 @@ Dotyczy leczenia, buffów, przyspieszenia, usuwania stanów i przekazywania many
 | Tryb leczącego | Może leczyć | Skutek |
 |---|---|---|
 | **Dove** | Nikogo w cudzej walce | „You are not part of this fight.” |
-| **White Hand** | **Nieoznaczonego członka drużyny lub gildii**, ale dopiero gdy atakujący go **zranił, zdebuffował albo zablokował** | Tylko wsparcie; nie dołącza do walki |
+| **White Hand** | **Nieoznaczonego członka drużyny lub gildii, który jest w walce** (ma ramkę), nawet przed pierwszymi obrażeniami | Tylko wsparcie; nie dołącza do walki |
 | **Yellow Hand** | (a) **Każdego gracza z czaszką**: tylko wsparcie. (b) **Nieoznaczonego członka drużyny lub gildii, który jest atakowany**, nawet przed pierwszymi obrażeniami: leczący **dołącza do walki** | Dołączenie: krawędź leczący → każdy atakujący, którego leczący może zaatakować **z usprawiedliwieniem**. Ci atakujący widzą leczącego z żółtą czaszką. Leczący nie dostaje białej czaszki. |
 | **Red Fist** | **Każdego** | Jak Yellow Hand (b) dla nieoznaczonego członka drużyny lub gildii pod atakiem; dla pozostałych tylko wsparcie |
 
@@ -412,6 +412,6 @@ Potwory **nie** biorą udziału w PvP: nie mają krawędzi, czaszek ani ramek.
 2. **Członek drużyny lub gildii nie może przepchnąć walczącego towarzysza**, dopóki nie dołączy do jego walki. Zasada brzmi „tylko z tej samej walki”, więc dotyczy też sojuszników.
 3. ~~R-59: każdych dwóch walczących się blokuje.~~ Naprawione: blokują się tylko przeciwnicy; gracze po tej samej stronie i z osobnych walk przechodzą (sekcja 8).
 4. **Leczenie własnego przeciwnika** jest dozwolone w obie strony: atakujący może leczyć ofiarę, a ofiara atakującego.
-5. **White Hand nie może leczyć towarzysza, którego atakujący tylko wybrał jako cel** i jeszcze go nie zranił, nie zdebuffował ani nie zablokował. Mogą to tylko Yellow Hand i Red Fist.
+5. ~~White Hand nie może leczyć towarzysza, którego atakujący tylko wybrał jako cel.~~ Zmienione: wystarczy, że towarzysz jest w walce (ma ramkę); obrażenia, debuff ani blokada nie są potrzebne (R-70a). Towarzysza z czaszką nadal mogą leczyć tylko Yellow Hand i Red Fist.
 6. **Dołączenie przez leczenie nigdy nie daje leczącemu białej czaszki.** Pomija atakujących, których nie można zaatakować z usprawiedliwieniem, i nie odrzuca leczenia.
 7. **Opcja Join Aggression w menu** nigdy nie pokazuje się w kliencie. Strona serwera działa.
