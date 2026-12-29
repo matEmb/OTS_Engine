@@ -32,7 +32,7 @@ How PvP works on the current build: Open PvP world (`worldType = "expert-pvp"`),
 An attack by A on B is **justified** only if at least one of these is true:
 
 1. B is marked (white, red or black skull).
-2. B attacked A in the last 60 s (B has a live edge to A).
+2. B attacked A in the last 60 s (B has a live edge to A), **and A didn't start it**. If A attacked B first and B hit back, A's further attacks on B stay unjustified as long as A keeps attacking B. Only if A stops for 60 s while B keeps attacking can A then defend justifiably.
 3. B killed A unjustified in the last 7 days (A holds revenge; B shows orange to A).
 4. A's and B's guilds are at war.
 5. B attacked A's **party or guild member**, or a player A joined, **while that player was unmarked**. Defending a skulled friend from an unmarked player is unjustified.
@@ -99,6 +99,8 @@ What this means per mode:
 - **Red fist**: same as yellow hand. In addition, a field cast in red fist gives a PZ block **as soon as it is cast**, even if it hits nobody.
 - **Victim**: only a logout block, never a PZ block from being attacked.
 - **Unjustified killer**: 15 min logout block, PZ block and white skull.
+
+**A white skull always comes with a PZ block** (R-31). While a player has a white skull they can't enter a PZ, whatever the exceptions above say. The skull and the PZ block end together, when the logout block ends: 60 s after the player's last action in the fight, given or received. Example: A attacks unmarked B and gets a white skull. B hits back, and A keeps hitting B (now self-defence). A stays white-skulled **and** PZ-blocked until 60 s after the fight stops.
 
 ---
 
@@ -335,7 +337,7 @@ Frames show **both** sides of a fight from the first action, whoever started it.
 
 | Skull | Seen by | When | Ends |
 |---|---|---|---|
-| **White** | everyone | an unjustified harmful action | When the logout block ends; refreshed by each unjustified action. 15 min after an unjustified kill. |
+| **White** | everyone | an unjustified harmful action | When the logout block ends (60 s after the last fight action, given or received). 15 min after an unjustified kill. **Always comes with a PZ block for the same time.** |
 | **Yellow** | only the marked player M | an unmarked T attacks M while M is marked, or while T has revenge on M; also when a healer joins against M | when T's edge to M expires (60 s) |
 | **Orange** | the victim, and the killer about themself | unjustified kill | 7 days per kill, or when the victim kills the killer (removes the oldest) |
 | **Red** | everyone | 3 per day / 5 per week / 10 per month unjustified kills | 30 days, restarted by each new point |

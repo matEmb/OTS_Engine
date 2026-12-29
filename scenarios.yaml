@@ -128,8 +128,8 @@ groups:
     given: After T-07
     when: A hits B again
     then:
-    - Allowed, justified (B attacked A).
-    - A's white skull refreshed, no new unjustified points
+    - Allowed, still unjustified (A opened the fight; B hitting back does not justify A).
+    - A's white skull and PZ block refreshed
     rules:
     - R-30
   - id: T-10

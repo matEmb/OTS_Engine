@@ -299,8 +299,19 @@ bool PvpEngine::shareLiveOpponent(uint32_t first, uint32_t second, int64_t now) 
 	});
 }
 
+bool PvpEngine::defendsSelf(uint32_t attacker, uint32_t victim, int64_t now) const {
+	const auto* answer = m_graph.findLive(victim, attacker, now);
+	if (!answer) {
+		return false;
+	}
+	// A fight is opened by whoever's live edge is older. Their own later hits on the victim stay
+	// unjustified, even after the victim hits back.
+	const auto* own = m_graph.findLive(attacker, victim, now);
+	return !own || own->firstAt > answer->firstAt;
+}
+
 bool PvpEngine::isJustified(uint32_t attacker, uint32_t victim, int64_t now) const {
-	if (m_rules.isHardcore() || isMarked(victim, now) || hasLiveEdge(victim, attacker, now) || holdsRevenge(attacker, victim, now) || m_view.atWar(attacker, victim)) {
+	if (m_rules.isHardcore() || isMarked(victim, now) || defendsSelf(attacker, victim, now) || holdsRevenge(attacker, victim, now) || m_view.atWar(attacker, victim)) {
 		return true;
 	}
 
@@ -398,7 +409,7 @@ PvpDecision PvpEngine::evaluate(const PvpAction &action, int64_t now) const {
 	// R-12, R-13: no PZ block for self-defence, or for defending an ally in white hand or above.
 	// R-14: a field gives a PZ block only when it was cast in red fist.
 	const bool defendsAlly = action.mode != PVP_MODE_DOVE && attackedAllyOf(attacker, victim, now);
-	decision.pzBlock = !hasLiveEdge(victim, attacker, now) && !defendsAlly && !quietField(action);
+	decision.pzBlock = !defendsSelf(attacker, victim, now) && !defendsAlly && !quietField(action);
 	decision.result = PvpResult::Ok;
 	return decision;
 }
@@ -406,6 +417,10 @@ PvpDecision PvpEngine::evaluate(const PvpAction &action, int64_t now) const {
 void PvpEngine::extendLogoutBlock(uint32_t player, int64_t until) {
 	auto &state = m_states[player];
 	state.logoutBlockUntil = std::max(state.logoutBlockUntil, until);
+	if (state.white) {
+		// R-31: a white skull lasts as long as the logout block, and keeps the PZ block that long too.
+		state.pzBlockUntil = std::max(state.pzBlockUntil, state.logoutBlockUntil);
+	}
 	m_blocked.emplace(player);
 }
 
@@ -420,6 +435,11 @@ void PvpEngine::giveWhiteSkull(uint32_t player) {
 	if (!state.white) {
 		state.white = true;
 		markComponentDirty(player);
+	}
+	// R-31: a white-skulled player is always PZ-blocked, until the skull ends with the logout block.
+	if (state.pzBlockUntil < state.logoutBlockUntil) {
+		state.pzBlockUntil = state.logoutBlockUntil;
+		m_blocked.emplace(player);
 	}
 }
 

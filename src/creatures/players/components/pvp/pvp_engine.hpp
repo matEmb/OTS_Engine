@@ -219,6 +219,9 @@ public:
 	[[nodiscard]] bool sameSituation(uint32_t first, uint32_t second, int64_t now) const;
 	[[nodiscard]] std::vector<uint32_t> opponentsOf(uint32_t player, int64_t now) const;
 	[[nodiscard]] bool isJustified(uint32_t attacker, uint32_t victim, int64_t now) const;
+	/// R-12, R-30: the victim attacked the attacker first. The player who opened the pair never defends
+	/// themself against the victim's answer while their own edge lives.
+	[[nodiscard]] bool defendsSelf(uint32_t attacker, uint32_t victim, int64_t now) const;
 	[[nodiscard]] bool modeAllows(PvpMode_t mode, uint32_t attacker, uint32_t victim, int64_t now) const;
 	[[nodiscard]] bool isLogoutBlocked(uint32_t player, int64_t now) const;
 	[[nodiscard]] bool isPzBlocked(uint32_t player, int64_t now) const;

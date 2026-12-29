@@ -43,7 +43,7 @@ and `pvp_service_test.cpp`.
 | R-24 | `PvpService::fieldLooksActive`, `ExpertPvp::harmlessFieldLook`; client look in `protocolgame.cpp` `getViewerAwareItemId`; redrawn by `PvpService::refreshFields` |
 | R-59 | `PvpEngine::evaluate` (Block: an open pair blocks in any mode), used by `PvpService::blocksStep`; tests `R59_*` in `pvp_engine_test.cpp` |
 | R-30 | `PvpEngine::isJustified` |
-| R-31 | `PvpEngine::giveWhiteSkull`, ends in `sweep` with the logout block |
+| R-31 | `PvpEngine::giveWhiteSkull`, ends in `sweep` with the logout block; `giveWhiteSkull` and `extendLogoutBlock` keep the PZ block as long as the logout block while white |
 | R-32, R-37, R-38 | `PvpEngine::viewerSkull` (yellow) |
 | R-33, R-85 | `PvpKills::hasRevenge`, `consumeOldestRevenge`; records stored in `player_kills` |
 | R-34, R-35, R-84 | `PvpKills::tally`, `skullAfterKill`, `skullDurationMs`; applied in `Player::addUnjustifiedKill` |

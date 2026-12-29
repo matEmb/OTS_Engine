@@ -32,7 +32,7 @@ Dotyczy świata Open PvP (`worldType = "expert-pvp"`, `pvpSupportRule = "same-si
 Atak A na B jest **usprawiedliwiony**, jeśli spełniony jest co najmniej jeden warunek:
 
 1. B jest oznaczony (biała, czerwona lub czarna czaszka).
-2. B zaatakował A w ciągu ostatnich 60 s (B ma aktywną krawędź do A).
+2. B zaatakował A w ciągu ostatnich 60 s (B ma aktywną krawędź do A), **i to nie A zaczął**. Jeśli A pierwszy zaatakował B, a B oddał, kolejne ataki A na B pozostają nieusprawiedliwione, dopóki A dalej atakuje B. Dopiero gdy A przestanie na 60 s, a B nadal atakuje, A może się bronić w sposób usprawiedliwiony.
 3. B zabił A bez usprawiedliwienia w ciągu ostatnich 7 dni (A widzi u B pomarańczową czaszkę).
 4. Gildie A i B są w stanie wojny.
 5. B zaatakował **członka drużyny lub gildii A** albo gracza, do którego walki A dołączył, **gdy ten gracz był nieoznaczony**. Obrona przyjaciela z czaszką przed nieoznaczonym graczem jest nieusprawiedliwiona.
@@ -95,6 +95,8 @@ Według trybu:
 - **Red Fist:** tak samo jak Yellow Hand. Dodatkowo pole rzucone w Red Fist daje blokadę PZ **już w chwili rzucenia**, nawet jeśli nikogo nie trafi.
 - **Ofiara:** za bycie atakowaną dostaje tylko blokadę wylogowania, nigdy blokadę PZ.
 - **Nieusprawiedliwiony zabójca:** dostaje 15 min blokady wylogowania, blokadę PZ i białą czaszkę.
+
+**Biała czaszka zawsze idzie w parze z blokadą PZ** (R-31). Dopóki gracz ma białą czaszkę, nie wejdzie do PZ, niezależnie od powyższych wyjątków. Czaszka i blokada PZ kończą się razem z blokadą wylogowania: 60 s po ostatniej akcji gracza w walce, wykonanej lub otrzymanej. Przykład: A atakuje nieoznaczonego B i dostaje białą czaszkę. B oddaje, a A dalej bije B (teraz w samoobronie). A ma białą czaszkę **i** blokadę PZ aż do 60 s po zakończeniu walki.
 
 ---
 
@@ -332,7 +334,7 @@ Ramki pokazują **obie** strony walki od pierwszej akcji, niezależnie od tego, 
 
 | Czaszka | Kto widzi | Kiedy | Kiedy znika |
 |---|---|---|---|
-| **Biała** | wszyscy | nieusprawiedliwiona szkodliwa akcja | Razem z blokadą wylogowania; odświeżana przez każdą nieusprawiedliwioną akcję. Po nieusprawiedliwionym zabójstwie po 15 min. |
+| **Biała** | wszyscy | nieusprawiedliwiona szkodliwa akcja | Razem z blokadą wylogowania (60 s po ostatniej akcji w walce, wykonanej lub otrzymanej). Po nieusprawiedliwionym zabójstwie po 15 min. **Zawsze idzie w parze z blokadą PZ na ten sam czas.** |
 | **Żółta** | tylko oznaczony gracz M | nieoznaczony T atakuje M, gdy M jest oznaczony albo gdy T ma prawo zemsty na M; także gdy leczący dołącza przeciw M | gdy wygaśnie krawędź T do M (60 s) |
 | **Pomarańczowa** | ofiara oraz zabójca u siebie | nieusprawiedliwione zabójstwo | po 7 dniach za każde zabójstwo albo gdy ofiara zabije zabójcę (usuwa najstarsze) |
 | **Czerwona** | wszyscy | 3 dziennie / 5 tygodniowo / 10 miesięcznie nieusprawiedliwionych zabójstw | po 30 dniach, licząc od każdego nowego punktu |

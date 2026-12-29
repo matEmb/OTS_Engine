@@ -411,13 +411,15 @@ TEST_F(PvpScenarioTest, T08_YellowSkullDoesNotExposeToThirdPlayers) {
 	EXPECT_FALSE(engine.hasLiveEdge(E, B, now));
 }
 
-TEST_F(PvpScenarioTest, T09_AttackingBackIsJustified) {
+TEST_F(PvpScenarioTest, T09_OpenerStaysUnjustifiedAfterTheAnswer) {
+	// A opened the fight by blocking B; B hit back. A's next hit on B is still unjustified (R-30).
 	playT07();
 	now += 10 * second;
 
 	const auto decision = hit(A, B);
 	EXPECT_EQ(PvpResult::Ok, decision.result);
-	EXPECT_TRUE(decision.justified);
+	EXPECT_FALSE(decision.justified);
+	EXPECT_TRUE(engine.isPzBlocked(A, now + minute - 1));
 	EXPECT_TRUE(engine.hasWhiteSkull(A, now + minute - 1));
 	EXPECT_TRUE(view.records[A].empty());
 }
@@ -609,6 +611,63 @@ TEST_F(PvpScenarioTest, R60b_OpenFightBlocksWhateverTheMode) {
 	EXPECT_EQ(PvpResult::PassThrough, walkInto(B, A).result);
 }
 
+TEST_F(PvpScenarioTest, R31_WhiteSkullAlwaysKeepsPzBlock) {
+	// A attacks unmarked B; B hits back; A keeps hitting B, now justified. A's skull and PZ block last
+	// together until 60 s after A's last fight action.
+	setSecure(A, false);
+	ASSERT_EQ(PvpResult::Ok, hit(A, B).result);
+	advance(30 * second);
+	ASSERT_EQ(PvpResult::Ok, hit(B, A).result);
+	advance(20 * second);
+	// A opened the fight: B hitting back does not make A's later hits justified.
+	const auto lastHit = hit(A, B);
+	ASSERT_EQ(PvpResult::Ok, lastHit.result);
+	EXPECT_FALSE(lastHit.justified);
+	EXPECT_TRUE(lastHit.pzBlock);
+
+	advance(50 * second); // 100 s after the unjustified hit, 50 s after the last one
+	EXPECT_EQ(SKULL_WHITE, engine.globalSkull(A, now));
+	EXPECT_TRUE(engine.isPzBlocked(A, now));
+	advance(10 * second + 1);
+	EXPECT_EQ(SKULL_NONE, engine.globalSkull(A, now));
+	EXPECT_FALSE(engine.isPzBlocked(A, now));
+}
+
+TEST_F(PvpScenarioTest, R30_TheOpenerStaysUnjustifiedUntilTheirEdgeExpires) {
+	setSecure(A, false);
+	ASSERT_FALSE(hit(A, B).justified);
+	advance(10 * second);
+	EXPECT_TRUE(hit(B, A).justified); // B defends
+	advance(10 * second);
+	EXPECT_FALSE(hit(A, B).justified); // A opened the fight
+
+	// A stops; A's edge expires while B keeps attacking. Now B is the one attacking, and A may defend.
+	for (int i = 0; i < 4; ++i) {
+		advance(20 * second);
+		ASSERT_EQ(PvpResult::Ok, hit(B, A).result);
+	}
+	ASSERT_FALSE(engine.hasLiveEdge(A, B, now));
+	const auto defence = hit(A, B);
+	EXPECT_TRUE(defence.justified);
+	EXPECT_FALSE(defence.pzBlock);
+}
+
+TEST_F(PvpScenarioTest, R31_DefendingASkulledAllyStillPzBlocksTheWhiteSkull) {
+	// F is already white-skulled when unmarked D attacks F. E, F's party member, defends F: that is
+	// unjustified (F was marked), so E gets a white skull, and with it a PZ block.
+	whiteSkullF();
+	view.party[E] = 1;
+	view.party[F] = 1;
+	setSecure(D, false);
+	ASSERT_EQ(PvpResult::Ok, hit(D, F).result);
+	setSecure(E, false);
+	const auto defence = hit(E, D);
+	ASSERT_EQ(PvpResult::Ok, defence.result);
+	ASSERT_FALSE(defence.justified);
+	EXPECT_EQ(SKULL_WHITE, engine.globalSkull(E, now));
+	EXPECT_TRUE(engine.isPzBlocked(E, now));
+}
+
 TEST_F(PvpScenarioTest, R59_OnlyOpponentsBlockEachOther) {
 	// Checks without recording, so one refused step does not open a pair the next check reads.
 	const auto blocks = [&](uint32_t mover, uint32_t blocker) {
@@ -787,21 +846,23 @@ TEST_F(PvpScenarioTest, T30_FieldCastGivesPzBlockOnlyInRedFist) {
 }
 
 TEST_F(PvpScenarioTest, R14_FieldHitGivesPzBlockOnlyInRedFist) {
-	// A opens the pair with a direct attack, then B walks into A's dove field.
-	setSecure(A, false);
-	ASSERT_EQ(PvpResult::Ok, hit(A, B).result);
+	// A (yellow hand) opens the pair with a justified hit on white-skulled F, so A gets a PZ block but no
+	// white skull (a white skull would keep the PZ block, R-31). Then F walks into A's dove field.
+	whiteSkullF();
+	select(A, PVP_MODE_YELLOW_HAND);
+	ASSERT_EQ(PvpResult::Ok, hit(A, F).result);
 	advance(minute - second);
 	ASSERT_FALSE(engine.isPzBlocked(A, now + 2 * second));
 
 	select(A, PVP_MODE_DOVE);
-	const auto doveField = engine.tryHarm(action(A, B, PvpSource::Field), now);
+	const auto doveField = engine.tryHarm(action(A, F, PvpSource::Field), now);
 	ASSERT_EQ(PvpResult::Ok, doveField.result);
 	EXPECT_FALSE(doveField.pzBlock);
 	EXPECT_TRUE(engine.isLogoutBlocked(A, now + 2 * second));
 	EXPECT_FALSE(engine.isPzBlocked(A, now + 2 * second));
 
 	select(A, PVP_MODE_RED_FIST);
-	const auto redField = engine.tryHarm(action(A, B, PvpSource::Field), now);
+	const auto redField = engine.tryHarm(action(A, F, PvpSource::Field), now);
 	ASSERT_EQ(PvpResult::Ok, redField.result);
 	EXPECT_TRUE(redField.pzBlock);
 	EXPECT_TRUE(engine.isPzBlocked(A, now + 2 * second));

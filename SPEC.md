@@ -2,7 +2,7 @@
 
 Version 1.1 · 2026-12-21 · Source of truth for the PvP implementation. Test scenarios live in `scenarios.yaml`; the task brief is `docs/pvp/IMPLEMENTATION.md` maps every rule to its code.
 
-**Changes in 1.1** (the spec now matches the server): R-24 field and wall looks; R-59 only opponents (a live edge either way) block each other, not every two fighters; chain spells and debuffs placed in `tryHarm` (R-17, R-74); R-39 orange wording fixed to match R-33; R-83 share split spelled out; R-67 own fields hurt the caster on every world; R-14 only red-fist fields give a PZ block, and a new field hits players already on its tiles; R-80 flat damage bonuses; R-60a walls block like their owner; R-60b modes only open a fight, and inside an open fight bodies, walls, fields and summons act whatever the mode; R-87a death drops the player's part in later kills and removes their walls (rune walls included), fields and summons; R-88 players on magic walls can be attacked, magic walls stack on other players' walls, and items lie under them; R-89 cutting another player's wild growth attacks its owner; R-69 own summons may be attacked in any mode, own familiars never; R-72 only a party or guild member's fight can be joined; R-70a healing by mode, and joining a fight by healing; R-71 helping a PZ-blocked player gives a PZ block; R-56 turning secure on keeps an open fight; R-16 choosing a target opens the fight; R-81 only harm or help takes part in a kill; damage-over-time ticks (Edge cases); Config table uses the real `config.lua` keys.
+**Changes in 1.1** (the spec now matches the server): R-24 field and wall looks; R-59 only opponents (a live edge either way) block each other, not every two fighters; chain spells and debuffs placed in `tryHarm` (R-17, R-74); R-39 orange wording fixed to match R-33; R-83 share split spelled out; R-67 own fields hurt the caster on every world; R-14 only red-fist fields give a PZ block, and a new field hits players already on its tiles; R-80 flat damage bonuses; R-60a walls block like their owner; R-60b modes only open a fight, and inside an open fight bodies, walls, fields and summons act whatever the mode; R-87a death drops the player's part in later kills and removes their walls (rune walls included), fields and summons; R-88 players on magic walls can be attacked, magic walls stack on other players' walls, and items lie under them; R-89 cutting another player's wild growth attacks its owner; R-69 own summons may be attacked in any mode, own familiars never; R-31 a white skull always keeps the PZ block until the logout block ends; R-72 only a party or guild member's fight can be joined; R-70a healing by mode, and joining a fight by healing; R-71 helping a PZ-blocked player gives a PZ block; R-56 turning secure on keeps an open fight; R-16 choosing a target opens the fight; R-81 only harm or help takes part in a kill; damage-over-time ticks (Edge cases); Config table uses the real `config.lua` keys.
 
 This spec defines Open PvP combat for implementation: who may harm whom, how aggression is recorded, which skulls and frames each viewer sees, and how kills are judged. Rules carry IDs (R-xx) so code and tests can cite them. Where the project rule differs from retail Tibia, a **Retail note** says so and a config flag picks the behaviour.
 
@@ -171,13 +171,13 @@ function isJustified(att: Player, vic: Player): boolean {
 }
 ```
 
-**R-30** An attack is justified only through the five cases above. Attacking someone who attacked your party member is justified only when that party member was unmarked at the time (then the attacker is white-skulled anyway). Defending a skulled friend against an unmarked player is unjustified.
+**R-30** An attack is justified only through the five cases above. Attacking someone who attacked your party member is justified only when that party member was unmarked at the time (then the attacker is white-skulled anyway). Defending a skulled friend against an unmarked player is unjustified. "The victim attacked the attacker" (self-defence) counts only when the victim's live edge to the attacker is older than the attacker's own live edge to the victim: the player who opened the pair stays unjustified against that victim while their edge lives, even after the victim hits back. Once the opener's edge has expired and the victim keeps attacking, the opener may defend justifiably. Self-defence in this sense also decides the PZ exception of R-12.
 
 ### Skull rules
 
 | Rule | Skull | Visible to | Given when | Ends |
 | --- | --- | --- | --- | --- |
-| R-31 | White | Everyone | Attacker makes an unjustified attack | When logout block ends; refreshed by each unjustified attack. After an unjustified kill: 15 min (R-15) |
+| R-31 | White | Everyone | Attacker makes an unjustified attack | When logout block ends (refreshed by any action given or received). After an unjustified kill: 15 min (R-15). While white, the player is always PZ-blocked until the logout block ends, overriding the exceptions of R-12, R-13 and R-14 |
 | R-32 | Yellow | Only the marked player M | Unmarked T attacks M while M is marked (white, red, black) or while T holds revenge on M | When the edge `T -> M` dies (60 s). Never outlives the cause |
 | R-33 | Orange (revenge) | Victim V, and the killer K about themself | K killed V unjustified | 7 days per kill, or when V kills K (consumes the oldest record). Several kills stack |
 | R-34 | Red | Everyone | Unjustified points fill the red bar (R-84) | 30 days; reset to 30 days by each new unjustified point |
@@ -457,7 +457,7 @@ Sixty-nine scenarios cover the rules above; each lists the rules it proves. R-24
 | T-06 | After T-05; C turns secure mode off and stays in white hand | C joins A's aggression, then heals A | Join succeeds: edge `C -> B` (viaJoin), C white skull, PZ block. Heal succeeds | R-72, R-56, R-70 |
 | T-07 | After T-01 | B hits A back | Edge `B -> A`. B gets yellow skull visible only to A. B stays unmarked to C, D, E, F. B gets logout block, no PZ block | R-32, R-13 |
 | T-08 | After T-07; E in white hand | E targets B | Refused: B unmarked to E and not aggressive to E or E's party | R-38, mode table |
-| T-09 | After T-07 | A hits B again | Allowed, justified (B attacked A). A's white skull refreshed, no new unjustified points | R-30 |
+| T-09 | After T-07 | A hits B again | Allowed, still unjustified: A opened the fight, so B hitting back does not justify A. A's white skull and PZ block refreshed | R-30, R-31 |
 | T-10 | After T-09 | Nobody acts for 60 s | All edges die. Frames gone. B's yellow skull gone. A's white skull and both blocks end. A can enter a PZ | R-02, R-20, R-31 |
 
 ### 2. Mode eligibility
