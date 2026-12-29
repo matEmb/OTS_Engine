@@ -14,6 +14,10 @@
 	  built-in potion (health when hurt, otherwise mana);
 	- respawns after death at a random point of the route and recovers lost levels.
 
+	Caster bots (`casters`) stand stacked on one tile in red fist mode and all cast
+	the same area spell in the same tick, to load-test simultaneous area combat.
+	They hit every player in range, so real players nearby can be killed.
+
 	Characters and their accounts are created at startup when missing. Each bot
 	gets its own account whose password cannot authenticate, so nobody can log
 	into a bot. A name that already belongs to another account is never touched.
@@ -23,7 +27,17 @@ local PlayerBots = {
 	enabled = true,
 	count = 100, -- at most #FIRST_NAMES * #LAST_NAMES
 	level = 1000,
-	route = { from = Position(32771, 31232, 7), to = Position(32828, 31232, 7) },
+	route = { from = Position(32391, 32215, 7), to = Position(32355, 32215, 7) },
+
+	casters = {
+		enabled = true,
+		count = 20, -- at most #FIRST_NAMES * #CASTER_LAST_NAMES
+		vocation = 1, -- sorcerer
+		position = Position(32370, 32215, 7),
+		words = "exevo gran mas flam", -- Hell's Core
+		volleyInterval = 42, -- seconds; must exceed the spell cooldown (40s) so no bot is still exhausted
+		settleDelay = 15, -- seconds the full group must be in place first; outlasts loginProtectionTime
+	},
 
 	tickInterval = 1000, -- ms; also the healing reaction time (spell and potion exhaust are 1s)
 	respawnDelay = 10 * 1000, -- ms after death before the bot logs back in
@@ -55,6 +69,15 @@ local PlayerBots = {
 			spells = { { words = "exura max vita", below = 60 }, { words = "exura vita", below = 95 } },
 			healthPotion = { below = 50, min = 425, max = 575 }, -- great health potion
 		},
+		[1] = { -- sorcerer (casters only)
+			lookType = 130,
+			-- Kept low on purpose: the stacked casters also hit each other, and at a higher magic level
+			-- one volley would kill the whole group, which earns skulls and ends red fist.
+			magicLevel = 15,
+			fixedMagicLevel = true,
+			spells = { { words = "exura max vita", below = 60 }, { words = "exura vita", below = 95 } },
+			healthPotion = { below = 50, min = 425, max = 575 }, -- great health potion
+		},
 	},
 	-- Vocation cycle across bots (by first name), so the crowd is mixed.
 	vocationCycle = { 4, 3, 2 },
@@ -67,6 +90,7 @@ local PlayerBots = {
 -- across restarts and the first three match the original bots.
 local FIRST_NAMES = { "Aldric", "Bryn", "Cedric", "Doran", "Edric", "Falk", "Garen", "Hale", "Ivor", "Joren" }
 local LAST_NAMES = { "Vane", "Marlowe", "Holt", "Ashby", "Brandt", "Corwin", "Dunmore", "Ellery", "Fenwick", "Graves" }
+local CASTER_LAST_NAMES = { "Emberfall", "Ashfall" }
 
 -- Vocation stat gains (data/XML/vocations.xml) used when creating characters.
 local VOCATION_GAINS = {
@@ -84,8 +108,25 @@ local RESPAWN_TICKS = math.max(1, math.ceil(PlayerBots.respawnDelay / PlayerBots
 local bots = {}
 local botState = {}
 local pathBudget = 0
+local volley = { readySince = nil, lastCast = 0 }
 
-local function buildBots()
+local function buildCasters()
+	local list = {}
+	local casters = PlayerBots.casters
+	if casters.enabled then
+		for _, lastName in ipairs(CASTER_LAST_NAMES) do
+			for _, firstName in ipairs(FIRST_NAMES) do
+				if #list >= casters.count then
+					return list
+				end
+				list[#list + 1] = { name = firstName .. " " .. lastName, vocation = casters.vocation, caster = true }
+			end
+		end
+	end
+	return list
+end
+
+local function buildPatrolBots()
 	local list = {}
 	for lastIndex, lastName in ipairs(LAST_NAMES) do
 		for firstIndex, firstName in ipairs(FIRST_NAMES) do
@@ -184,7 +225,11 @@ local function ensureCharacter(bot)
 			return false
 		end
 		-- Existing bots catch up with a raised magic level; level is restored on login.
-		db.query(string.format("UPDATE `players` SET `maglevel` = GREATEST(`maglevel`, %d) WHERE `account_id` = %d", vocation.magicLevel, ownerId))
+		if vocation.fixedMagicLevel then
+			db.query(string.format("UPDATE `players` SET `maglevel` = %d, `manaspent` = 0 WHERE `account_id` = %d", vocation.magicLevel, ownerId))
+		else
+			db.query(string.format("UPDATE `players` SET `maglevel` = GREATEST(`maglevel`, %d) WHERE `account_id` = %d", vocation.magicLevel, ownerId))
+		end
 		return true
 	end
 
@@ -343,7 +388,7 @@ local function resetPatrol(state, position)
 end
 
 local function spawn(bot, state)
-	local player = Game.createPlayerBot(bot.name, randomRoutePosition())
+	local player = Game.createPlayerBot(bot.name, bot.caster and PlayerBots.casters.position or randomRoutePosition())
 	if not player then
 		return false
 	end
@@ -356,8 +401,53 @@ local function spawn(bot, state)
 	player:addHealth(player:getMaxHealth())
 	player:addMana(player:getMaxMana())
 
-	resetPatrol(state, player:getPosition())
+	if not bot.caster then
+		resetPatrol(state, player:getPosition())
+	end
 	return true
+end
+
+-- Keeps a caster on the shared tile in red fist mode. Returns whether it can join the volley.
+local function holdPosition(bot, state, player)
+	local position = PlayerBots.casters.position
+	-- Logging in puts stacked characters on neighbouring tiles; teleporting ignores the tile limit.
+	if player:getPosition() ~= position and not player:teleportTo(position) then
+		return false
+	end
+
+	-- Bots log in with yellow hand and secure mode on, so this is needed after every respawn.
+	local redFist = player:getPvpMode() == PVP_MODE_RED_FIST or player:setPvpMode(PVP_MODE_RED_FIST)
+	if not redFist and not state.warnedPvpMode then
+		state.warnedPvpMode = true
+		logger.warn("[PlayerBots] Caster '{}' cannot use red fist mode (black skull?)", bot.name)
+	end
+	return redFist
+end
+
+-- Casts with every caster in this same tick, once the whole group is in place.
+local function castVolley(ready)
+	local casters = PlayerBots.casters
+	local now = os.time()
+	if #ready == 0 or #ready < math.min(casters.count, #FIRST_NAMES * #CASTER_LAST_NAMES) then
+		volley.readySince = nil
+		return
+	end
+
+	volley.readySince = volley.readySince or now
+	if now - volley.readySince < casters.settleDelay or now - volley.lastCast < casters.volleyInterval then
+		return
+	end
+
+	volley.lastCast = now
+	local cast = 0
+	for _, player in ipairs(ready) do
+		if player:castSpell(casters.words) then
+			cast = cast + 1
+		end
+	end
+	if cast < #ready then
+		logger.warn("[PlayerBots] Only {} of {} casters could cast '{}'", cast, #ready, casters.words)
+	end
 end
 
 local function patrol(state, player)
@@ -409,6 +499,7 @@ end
 local function tick()
 	pathBudget = PlayerBots.pathSearchesPerTick
 	local spawnBudget = PlayerBots.spawnsPerTick
+	local readyCasters = {}
 
 	for _, bot in ipairs(bots) do
 		local state = botState[bot.name]
@@ -419,12 +510,18 @@ local function tick()
 				state.offlineTicks = 0
 			elseif player then
 				state.offlineTicks = 0
-				if not state.target then
-					-- Bot was already online (script reload).
-					resetPatrol(state, player:getPosition())
-				end
 				heal(player)
-				patrol(state, player)
+				if bot.caster then
+					if holdPosition(bot, state, player) then
+						readyCasters[#readyCasters + 1] = player
+					end
+				else
+					if not state.target then
+						-- Bot was already online (script reload).
+						resetPatrol(state, player:getPosition())
+					end
+					patrol(state, player)
+				end
 			else
 				-- First login happens as soon as the spawn budget allows; after a death the bot waits respawnDelay.
 				state.offlineTicks = math.min((state.offlineTicks or RESPAWN_TICKS) + 1, RESPAWN_TICKS)
@@ -437,13 +534,21 @@ local function tick()
 			end
 		end
 	end
+
+	if PlayerBots.casters.enabled then
+		castVolley(readyCasters)
+	end
 end
 
 if not PlayerBots.enabled then
 	return
 end
 
-bots = buildBots()
+-- Casters first, so they are in place before the patrol crowd fills the route.
+bots = buildCasters()
+for _, bot in ipairs(buildPatrolBots()) do
+	bots[#bots + 1] = bot
+end
 
 local playerBotsStartup = GlobalEvent("PlayerBotsStartup")
 
