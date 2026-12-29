@@ -19,14 +19,21 @@
 #include "creatures/players/player.hpp"
 #include "database/database.hpp"
 #include "game/game.hpp"
+#include "game/scheduling/dispatcher.hpp"
 #include "items/item.hpp"
 #include "items/tile.hpp"
 #include "map/spectators.hpp"
 #include "utils/tools.hpp"
 
+#ifndef USE_PRECOMPILED_HEADERS
+	#include <utility>
+#endif
+
 namespace {
 	// Long enough to outlive any field, summon or condition a player can leave behind.
 	constexpr int64_t offlineRelationsMs = 30LL * 60 * 1000;
+	// Redrawing a fight costs fighters times viewers, so attacks landing together share one redraw.
+	constexpr uint32_t appearanceDelayMs = 100;
 
 	[[nodiscard]] std::shared_ptr<Player> ownerOf(const std::shared_ptr<Creature> &creature) {
 		if (!creature) {
@@ -150,7 +157,28 @@ void PvpService::flush() {
 			player->syncWhiteSkull(m_engine.hasWhiteSkull(guid, now) && !getRules().isHardcore());
 		}
 	}
+
+	const bool scheduled = !m_pendingAppearance.empty();
 	for (const auto guid : dirty) {
+		if (const auto &player = findPlayer(guid); player && player->getTile()) {
+			m_pendingAppearance.emplace(guid);
+		}
+	}
+	if (scheduled || m_pendingAppearance.empty()) {
+		return;
+	}
+	const auto eventId = g_dispatcher().scheduleEvent(
+		appearanceDelayMs, [] { g_game().pvp().sendPendingAppearance(); }, "PvpService::sendPendingAppearance"
+	);
+	if (eventId == 0) {
+		sendPendingAppearance();
+	}
+}
+
+void PvpService::sendPendingAppearance() {
+	// Players are looked up again: anyone may have died or logged out since the redraw was scheduled.
+	const auto pending = std::exchange(m_pendingAppearance, {});
+	for (const auto guid : pending) {
 		if (const auto &player = findPlayer(guid)) {
 			refreshAppearance(player);
 		}
@@ -626,6 +654,9 @@ void PvpService::charge(const PvpKillShare &share, const std::shared_ptr<Player>
 }
 
 void PvpService::sendAppearance(const std::shared_ptr<Player> &viewer, const std::shared_ptr<Player> &target) const {
+	if (!viewer->getClient()) {
+		return;
+	}
 	viewer->sendCreatureSkull(target);
 	if (getRules().frames) {
 		viewer->sendCreatureMark(target, markFor(viewer, target));
@@ -644,6 +675,9 @@ void PvpService::refreshAppearance(const std::shared_ptr<Player> &player) const 
 		if (const auto &viewer = spectator->getPlayer()) {
 			sendAppearance(viewer, player);
 		}
+	}
+	if (!player->getClient()) {
+		return; // the rest is what this player sees
 	}
 	if (getRules().frames) {
 		for (const auto &summon : player->getSummons()) {

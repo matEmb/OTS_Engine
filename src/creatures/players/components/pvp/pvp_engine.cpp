@@ -229,7 +229,18 @@ bool PvpEngine::sameSituation(uint32_t first, uint32_t second, int64_t now) cons
 }
 
 void PvpEngine::markComponentDirty(uint32_t player) {
-	m_dirty.merge(m_graph.storedComponent(player));
+	m_dirtySituations.emplace(player);
+}
+
+void PvpEngine::resolveDirty() {
+	std::unordered_set<uint32_t> walked;
+	for (const auto player : m_dirtySituations) {
+		if (!walked.contains(player)) {
+			walked.merge(m_graph.storedComponent(player));
+		}
+	}
+	m_dirtySituations.clear();
+	m_dirty.merge(walked);
 }
 
 bool PvpEngine::hasWhiteSkull(uint32_t player, int64_t now) const {
@@ -739,6 +750,7 @@ PvpDeathResult PvpEngine::judgeDeath(uint32_t victim, int64_t now) {
 
 void PvpEngine::clearPlayer(uint32_t player) {
 	markComponentDirty(player);
+	resolveDirty();
 	m_graph.erasePlayer(player); // R-87
 	m_participants.erase(player);
 	// R-87a: death also ends the player's part in other players' deaths. A kill their team lands later
@@ -762,10 +774,9 @@ void PvpEngine::sweep(int64_t now) {
 	// refresh (R-04, R-20).
 	const auto expired = m_graph.expiredEdges(now);
 	for (const auto &[from, to] : expired) {
-		if (!m_dirty.contains(from) || !m_dirty.contains(to)) {
-			markComponentDirty(from);
-		}
+		markComponentDirty(from);
 	}
+	resolveDirty();
 	for (const auto &[from, to] : expired) {
 		m_graph.erase(from, to);
 	}
@@ -876,6 +887,7 @@ void PvpEngine::markDirty(uint32_t player) {
 }
 
 std::vector<uint32_t> PvpEngine::takeDirty() {
+	resolveDirty();
 	std::vector<uint32_t> dirty(m_dirty.begin(), m_dirty.end());
 	m_dirty.clear();
 	return dirty;

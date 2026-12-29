@@ -62,7 +62,10 @@ public:
 	[[nodiscard]] static PvpWorld worldFromName(std::string_view worldType);
 	/// Expires old state and sends the result to the clients.
 	void tick();
+	/// Applies changed blocks and skulls now and schedules the redraw for the clients.
 	void flush();
+	/// Redraws everyone whose skull, frame or walkthrough may have changed since the last redraw.
+	void sendPendingAppearance();
 
 	void trackPlayer(const std::shared_ptr<Player> &player);
 	void untrackPlayer(const std::shared_ptr<Player> &player);
@@ -160,5 +163,6 @@ private:
 	// Weak: a field that decays or is removed is simply skipped.
 	std::unordered_map<uint32_t, std::vector<std::weak_ptr<Item>>> m_fields; // by owner GUID
 	std::unordered_map<uint32_t, OfflineRelations> m_offline;
+	std::unordered_set<uint32_t> m_pendingAppearance; // by GUID; not empty while a redraw is scheduled
 	PvpEngine m_engine { *this };
 };

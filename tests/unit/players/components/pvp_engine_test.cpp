@@ -1543,3 +1543,98 @@ TEST_F(PvpScenarioTest, RetroOpenPresetUsesClassicSwitchAndBlocksEveryone) {
 	EXPECT_EQ(PvpFrame::None, engine.viewerFrame(A, B, now));
 	EXPECT_TRUE(engine.canPush(C, B, now));
 }
+
+// A refresh walks each situation once and remembers it. These compare that with walking the graph anew.
+
+TEST_F(PvpScenarioTest, SituationsFollowEveryChangeOfTheGraph) {
+	constexpr uint32_t players = 12;
+	std::map<std::pair<uint32_t, uint32_t>, int64_t> edges;
+	uint32_t seed = 7;
+	const auto random = [&seed](uint32_t limit) {
+		seed = seed * 1103515245 + 12345;
+		return (seed >> 16) % limit;
+	};
+	const auto reachable = [&](uint32_t from, uint32_t to) {
+		std::set<uint32_t> seen { from };
+		for (bool grew = true; grew;) {
+			grew = false;
+			for (const auto &[edge, last] : edges) {
+				if (now < last + minute && seen.contains(edge.first) != seen.contains(edge.second)) {
+					seen.insert(edge.first);
+					seen.insert(edge.second);
+					grew = true;
+				}
+			}
+		}
+		return from == to ? std::ranges::any_of(edges, [&](const auto &entry) {
+			return now < entry.second + minute && (entry.first.first == from || entry.first.second == from);
+		})
+						  : seen.contains(to);
+	};
+
+	for (int step = 0; step < 400; ++step) {
+		const auto first = random(players) + 1;
+		const auto second = random(players) + 1;
+		const auto event = random(10);
+		if (event < 6 && first != second) {
+			select(first, PVP_MODE_RED_FIST);
+			if (hit(first, second).result == PvpResult::Ok) {
+				edges[{ first, second }] = now;
+			}
+		} else if (event < 8) {
+			advance(random(20) * 1000);
+		} else if (event == 8) {
+			engine.clearPlayer(first);
+			std::erase_if(edges, [first](const auto &entry) { return entry.first.first == first || entry.first.second == first; });
+		}
+		for (uint32_t a = 1; a <= players; ++a) {
+			for (uint32_t b = 1; b <= players; ++b) {
+				ASSERT_EQ(reachable(a, b), engine.sameSituation(a, b, now)) << "step " << step << ": " << a << ", " << b;
+			}
+		}
+	}
+}
+
+TEST_F(PvpScenarioTest, NewEdgeMarksTheWholeSituation) {
+	select(A, PVP_MODE_RED_FIST);
+	select(C, PVP_MODE_RED_FIST);
+	hit(A, B);
+	hit(C, D);
+	(void)engine.takeDirty();
+
+	hit(C, B); // joins both situations
+	auto dirty = engine.takeDirty();
+	std::ranges::sort(dirty);
+	EXPECT_EQ((std::vector<uint32_t> { A, B, C, D }), dirty);
+	EXPECT_TRUE(engine.takeDirty().empty());
+}
+
+TEST_F(PvpScenarioTest, DeathMarksBothHalvesOfTheSplitSituation) {
+	select(A, PVP_MODE_RED_FIST);
+	select(B, PVP_MODE_RED_FIST);
+	hit(A, B);
+	hit(B, C);
+	(void)engine.takeDirty();
+
+	engine.clearPlayer(B);
+	auto dirty = engine.takeDirty();
+	std::ranges::sort(dirty);
+	EXPECT_EQ((std::vector<uint32_t> { A, B, C }), dirty);
+	EXPECT_FALSE(engine.sameSituation(A, C, now));
+}
+
+TEST_F(PvpScenarioTest, ExpiryMarksEveryoneInTheOldSituation) {
+	select(A, PVP_MODE_RED_FIST);
+	select(B, PVP_MODE_RED_FIST);
+	hit(A, B);
+	now += 30 * second;
+	hit(B, C);
+	(void)engine.takeDirty();
+
+	advance(30 * second); // A -> B ends, B -> C lives
+	auto dirty = engine.takeDirty();
+	std::ranges::sort(dirty);
+	EXPECT_EQ((std::vector<uint32_t> { A, B, C }), dirty);
+	EXPECT_FALSE(engine.sameSituation(A, B, now));
+	EXPECT_TRUE(engine.sameSituation(B, C, now));
+}

@@ -15,11 +15,17 @@
 #endif
 
 void AggressionGraph::setLifetime(int64_t lifetimeMs) {
-	m_lifetimeMs = lifetimeMs;
+	if (m_lifetimeMs != lifetimeMs) {
+		m_lifetimeMs = lifetimeMs;
+		m_situations.clear();
+	}
 }
 
 bool AggressionGraph::touch(uint32_t from, uint32_t to, int64_t now, bool justified, bool victimWasMarked, bool viaJoin) {
 	const bool opens = !hasLive(from, to, now);
+	if (opens) {
+		m_situations.clear();
+	}
 	auto &edge = m_out[from][to];
 	m_in[to].emplace(from);
 	if (opens) {
@@ -52,27 +58,40 @@ bool AggressionGraph::isOpened(uint32_t first, uint32_t second, int64_t now) con
 	return hasLive(first, second, now) || hasLive(second, first, now);
 }
 
-std::vector<uint32_t> AggressionGraph::opponentsOf(uint32_t player, int64_t now) const {
-	std::vector<uint32_t> opponents;
+template <typename Visitor>
+void AggressionGraph::forEachOpponent(uint32_t player, int64_t now, const Visitor &visit) const {
 	if (const auto out = m_out.find(player); out != m_out.end()) {
-		for (const auto other : out->second | std::views::keys) {
-			if (hasLive(player, other, now)) {
-				opponents.emplace_back(other);
+		for (const auto &[other, edge] : out->second) {
+			if (now < edge.lastAt + m_lifetimeMs && !visit(other)) {
+				return;
 			}
 		}
 	}
 	if (const auto in = m_in.find(player); in != m_in.end()) {
 		for (const auto other : in->second) {
-			if (hasLive(other, player, now) && !hasLive(player, other, now)) {
-				opponents.emplace_back(other);
+			if (hasLive(other, player, now) && !hasLive(player, other, now) && !visit(other)) {
+				return;
 			}
 		}
 	}
+}
+
+std::vector<uint32_t> AggressionGraph::opponentsOf(uint32_t player, int64_t now) const {
+	std::vector<uint32_t> opponents;
+	forEachOpponent(player, now, [&](uint32_t other) {
+		opponents.emplace_back(other);
+		return true;
+	});
 	return opponents;
 }
 
 bool AggressionGraph::inAggression(uint32_t player, int64_t now) const {
-	return !opponentsOf(player, now).empty();
+	bool found = false;
+	forEachOpponent(player, now, [&](uint32_t) {
+		found = true;
+		return false;
+	});
+	return found;
 }
 
 bool AggressionGraph::sameSituation(uint32_t first, uint32_t second, int64_t now) const {
@@ -80,21 +99,32 @@ bool AggressionGraph::sameSituation(uint32_t first, uint32_t second, int64_t now
 		return inAggression(first, now);
 	}
 
-	std::unordered_set<uint32_t> visited { first };
-	std::vector<uint32_t> pending { first };
+	return situationOf(first, now) == situationOf(second, now);
+}
+
+uint32_t AggressionGraph::situationOf(uint32_t player, int64_t now) const {
+	if (m_situationsAt != now) {
+		m_situations.clear();
+		m_situationsAt = now;
+	}
+	if (const auto it = m_situations.find(player); it != m_situations.end()) {
+		return it->second;
+	}
+
+	// The whole situation is labelled with the player it was first reached from.
+	m_situations.emplace(player, player);
+	std::vector<uint32_t> pending { player };
 	while (!pending.empty()) {
 		const auto current = pending.back();
 		pending.pop_back();
-		for (const auto other : opponentsOf(current, now)) {
-			if (other == second) {
-				return true;
-			}
-			if (visited.emplace(other).second) {
+		forEachOpponent(current, now, [&](uint32_t other) {
+			if (m_situations.emplace(other, player).second) {
 				pending.emplace_back(other);
 			}
-		}
+			return true;
+		});
 	}
-	return false;
+	return player;
 }
 
 const AggressionGraph::Targets &AggressionGraph::outgoing(uint32_t player) const {
@@ -137,6 +167,7 @@ std::vector<std::pair<uint32_t, uint32_t>> AggressionGraph::expiredEdges(int64_t
 }
 
 void AggressionGraph::erase(uint32_t from, uint32_t to) {
+	m_situations.clear();
 	if (const auto out = m_out.find(from); out != m_out.end()) {
 		out->second.erase(to);
 		if (out->second.empty()) {

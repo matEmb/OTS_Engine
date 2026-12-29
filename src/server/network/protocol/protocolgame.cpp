@@ -1515,17 +1515,18 @@ void ProtocolGame::writeToOutputBuffer(NetworkMessage &msg) {
 		}
 	}
 
-	auto writeMessage = [self = getThis(), msg]() mutable {
-		self->getOutputBuffer(msg.getLength())->append(msg);
+	const auto writeMessage = [](const ProtocolGame_ptr &self, NetworkMessage &message) {
+		self->getOutputBuffer(message.getLength())->append(message);
 		if (self->m_isLivestreamBroadcaster && self->player && !self->m_isLivestreamViewer) {
-			g_livestream().broadcastPacket(self->player, self, msg);
+			g_livestream().broadcastPacket(self->player, self, message);
 		}
 	};
 
 	if (g_dispatcher().context().isBarrierParallel()) {
-		dispatchProtocolTask(std::move(writeMessage), __FUNCTION__);
+		// The task outlives the caller's message, so only this path may pay for copying the 64 KB buffer.
+		dispatchProtocolTask([self = getThis(), msg, writeMessage]() mutable { writeMessage(self, msg); }, __FUNCTION__);
 	} else {
-		writeMessage();
+		writeMessage(getThis(), msg);
 	}
 }
 

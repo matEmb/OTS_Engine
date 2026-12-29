@@ -60,7 +60,17 @@ public:
 	void erasePlayer(uint32_t player);
 
 private:
+	/// Calls `visit` for every live opponent, once each, until it returns false.
+	template <typename Visitor>
+	void forEachOpponent(uint32_t player, int64_t now, const Visitor &visit) const;
+	/// Situation of a player at `now`. Players of one situation share the id.
+	[[nodiscard]] uint32_t situationOf(uint32_t player, int64_t now) const;
+
 	int64_t m_lifetimeMs = 60 * 1000;
+	// Situations already walked, valid for one time and one set of edges. A refresh compares every
+	// viewer with every fighter, so walking the graph per pair would be cubic in a mass fight.
+	mutable std::unordered_map<uint32_t, uint32_t> m_situations;
+	mutable int64_t m_situationsAt = -1;
 	std::unordered_map<uint32_t, Targets> m_out;
 	std::unordered_map<uint32_t, std::unordered_set<uint32_t>> m_in;
 };

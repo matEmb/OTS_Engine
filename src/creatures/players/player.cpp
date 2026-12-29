@@ -12180,7 +12180,7 @@ void Player::onRemoveCreature(const std::shared_ptr<Creature> &creature, bool is
 
 		closeShopWindow();
 
-		g_saveManager().savePlayer(player);
+		g_saveManager().saveRemovedPlayer(player);
 	}
 
 	if (creature == shopOwner) {

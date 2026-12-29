@@ -375,6 +375,7 @@ void PlayerFunctions::init(lua_State* L) {
 	Lua::registerMethod(L, "Player", "hasSecureMode", PlayerFunctions::luaPlayerHasSecureMode);
 	Lua::registerMethod(L, "Player", "getFightMode", PlayerFunctions::luaPlayerGetFightMode);
 	Lua::registerMethod(L, "Player", "getPvpMode", PlayerFunctions::luaPlayerGetPvpMode);
+	Lua::registerMethod(L, "Player", "setPvpMode", PlayerFunctions::luaPlayerSetPvpMode);
 	Lua::registerMethod(L, "Player", "hasAttacked", PlayerFunctions::luaPlayerHasAttacked);
 
 	Lua::registerMethod(L, "Player", "getBaseXpGain", PlayerFunctions::luaPlayerGetBaseXpGain);
@@ -3941,6 +3942,28 @@ int PlayerFunctions::luaPlayerGetPvpMode(lua_State* L) {
 }
 
 /***
+ * @function Player:setPvpMode
+ * @param mode integer One of the PVP_MODE_* constants.
+ * @return boolean
+ */
+int PlayerFunctions::luaPlayerSetPvpMode(lua_State* L) {
+	// player:setPvpMode(mode)
+	// Requests the mode under the same rules as the client: red fist switches secure mode off, and a
+	// black skull refuses it. Returns whether the player is in the requested mode afterwards.
+	const auto &player = Lua::getUserdataShared<Player>(L, 1, "Player");
+	const auto mode = Lua::getNumber<int32_t>(L, 2, -1);
+	if (!player || mode < PVP_MODE_DOVE || mode > PVP_MODE_RED_FIST) {
+		Lua::pushBoolean(L, false);
+		return 1;
+	}
+
+	const auto requested = static_cast<PvpMode_t>(mode);
+	g_game().pvp().requestTactics(player, requested, requested != PVP_MODE_RED_FIST);
+	Lua::pushBoolean(L, player->getPvpMode() == requested);
+	return 1;
+}
+
+/***
  * @function Player:hasAttacked
  * @param targetPlayer Player
  * @return boolean
@@ -4195,6 +4218,8 @@ int PlayerFunctions::luaPlayerCastSpell(lua_State* L) {
 		return 1;
 	}
 
+	// Counts as activity, as it does for a client; otherwise a bot that only casts is kicked as idle.
+	player->resetIdleTime();
 	player->saySpell(TALKTYPE_SAY, words, false);
 	Lua::pushBoolean(L, true);
 	return 1;

@@ -276,7 +276,10 @@ private:
 	[[nodiscard]] SupportKind supportKind(uint32_t helper, uint32_t target, PvpMode_t mode, int64_t now) const;
 	void joinAttackersByHealing(uint32_t helper, uint32_t target, PvpMode_t mode, int64_t now);
 	[[nodiscard]] const State* findState(uint32_t player) const;
+	/// Marks the player's whole situation. It is walked later, once for all marks, by resolveDirty().
 	void markComponentDirty(uint32_t player);
+	/// Must run before an edge is erased: erasing splits situations, and both halves need the refresh.
+	void resolveDirty();
 	void record(const PvpAction &action, const PvpDecision &decision, bool viaJoin, int64_t now);
 	void extendLogoutBlock(uint32_t player, int64_t until);
 	void extendPzBlock(uint32_t player, int64_t until);
@@ -288,5 +291,6 @@ private:
 	std::unordered_map<uint32_t, std::unordered_map<uint32_t, Participation>> m_participants; // by victim
 	std::unordered_map<uint32_t, State> m_states;
 	std::unordered_set<uint32_t> m_dirty;
+	std::unordered_set<uint32_t> m_dirtySituations; // one or more players of each marked situation
 	std::unordered_set<uint32_t> m_blocked;
 };

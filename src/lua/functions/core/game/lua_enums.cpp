@@ -124,6 +124,10 @@ void LuaEnums::initOthersEnums(lua_State* L) {
 	registerEnum(L, WORLD_TYPE_NO_PVP);
 	registerEnum(L, WORLD_TYPE_PVP);
 	registerEnum(L, WORLD_TYPE_PVP_ENFORCED);
+	registerEnum(L, PVP_MODE_DOVE);
+	registerEnum(L, PVP_MODE_WHITE_HAND);
+	registerEnum(L, PVP_MODE_YELLOW_HAND);
+	registerEnum(L, PVP_MODE_RED_FIST);
 	registerEnum(L, AMMO_NONE);
 	registerEnum(L, AMMO_BOLT);
 	registerEnum(L, AMMO_ARROW);
