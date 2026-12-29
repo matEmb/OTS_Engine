@@ -1430,6 +1430,10 @@ function Item:split(count) end
 ---@return boolean|nil
 function Item:transform(itemId, countOrSubType) end
 
+---@param cutter Player
+---@return boolean
+function Item:tryCutExpertPvpWall(cutter) end
+
 ---@class ItemClassification
 ---@operator eq(ItemClassification):boolean
 ItemClassification = {}

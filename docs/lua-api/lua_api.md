@@ -1778,6 +1778,11 @@ C++ Lua binding handlers and registration lines can override inferred signatures
 - Returns: `boolean|nil`
 - Source: `src/lua/functions/items/item_functions.cpp`
 
+#### `Item:tryCutExpertPvpWall(cutter: Player)`
+
+- Returns: `boolean`
+- Source: `src/lua/functions/items/item_functions.cpp`
+
 ### ItemClassification
 
 #### `ItemClassification:addTier(id: number, core: number, regularPrice: number, convergenceFusionPrice: number, convergenceTransferPrice: number)`

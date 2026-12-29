@@ -426,11 +426,6 @@ PvpFieldHit PvpService::stepInField(const ExpertFieldContext &field, const std::
 	return PvpFieldHit::Damaged;
 }
 
-bool PvpService::bothInFight(const std::shared_ptr<Player> &first, const std::shared_ptr<Player> &second) const {
-	const auto now = OTSYS_TIME();
-	return first && second && !ignoresPvp(first) && !ignoresPvp(second) && m_engine.inAggression(first->getGUID(), now) && m_engine.inAggression(second->getGUID(), now);
-}
-
 bool PvpService::wallBlocks(const ExpertFieldContext &field, const std::shared_ptr<Player> &walker) const {
 	if (walker->getGUID() == field.ownerGuid) {
 		return true;
@@ -487,6 +482,33 @@ bool PvpService::tryWallStep(const ExpertFieldContext &field, const std::shared_
 	return true;
 }
 
+ReturnValue PvpService::tryCutWall(const ExpertFieldContext &wall, const std::shared_ptr<Player> &cutter) {
+	// R-89: cutting another player's wall is a direct attack on its owner, without damage.
+	if (!ExpertPvp::isOwnedWall(wall) || wall.ownerGuid == cutter->getGUID() || ignoresPvp(cutter)) {
+		return RETURNVALUE_NOERROR;
+	}
+	const auto owner = findPlayer(wall.ownerGuid);
+	if (owner && (ignoresPvp(owner) || Combat::isInPvpZone(owner, cutter))) {
+		return RETURNVALUE_NOERROR;
+	}
+	if (cutter->getLevel() < static_cast<uint32_t>(g_configManager().getNumber(PROTECTION_LEVEL))) {
+		return RETURNVALUE_YOUMAYNOTATTACKTHISPLAYER;
+	}
+
+	const auto tactics = tacticsOf(cutter);
+	PvpHarm harm { true, { cutter->getGUID(), wall.ownerGuid, PvpSource::Direct, tactics.mode, tactics.secure }, {} };
+	harm.decision = m_engine.evaluate(harm.action, OTSYS_TIME());
+	if (harm.decision.result == PvpResult::RefuseSecure) {
+		return RETURNVALUE_TURNSECUREMODETOATTACKUNMARKEDPLAYERS;
+	}
+	if (!harm.applies()) {
+		return RETURNVALUE_YOUMAYNOTATTACKTHISPLAYER;
+	}
+	commit(harm);
+	flush();
+	return RETURNVALUE_NOERROR;
+}
+
 PvpHarm PvpService::judgeWall(const ExpertFieldContext &field, const std::shared_ptr<Player> &walker) const {
 	// R-60, R-65: a wall blocks whom its owner's body would block, in the owner's mode at casting time.
 	// It opens the fight and gives the PZ block of a body block, not the quieter ones of a field (R-14).
@@ -512,9 +534,10 @@ bool PvpService::blocksStep(const std::shared_ptr<Player> &blocker, const std::s
 	if (Combat::isProtected(blocker, walker)) {
 		return false;
 	}
-	// R-59: two players who are both in a fight never walk through each other.
-	// It records nothing; the blocker's mode still decides whether the step opens aggression.
-	return bothInFight(blocker, walker) || judgeBlock(blocker, walker).decision.result == PvpResult::Ok;
+	// R-59: players who fight each other (a live edge either way) block each other in any mode (R-60b);
+	// otherwise the blocker's mode decides (R-60). Players of separate fights, and fighters on the same
+	// side, pass each other.
+	return judgeBlock(blocker, walker).decision.result == PvpResult::Ok;
 }
 
 bool PvpService::tryBlockStep(const std::shared_ptr<Player> &blocker, const std::shared_ptr<Player> &walker) {

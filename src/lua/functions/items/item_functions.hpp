@@ -58,6 +58,7 @@ private:
 	static int luaItemSetCustomAttribute(lua_State* L);
 	static int luaItemRemoveCustomAttribute(lua_State* L);
 	static int luaItemSetExpertPvpFieldContext(lua_State* L);
+	static int luaItemTryCutExpertPvpWall(lua_State* L);
 	static int luaItemCanBeMoved(lua_State* L);
 
 	static int luaItemMoveTo(lua_State* L);

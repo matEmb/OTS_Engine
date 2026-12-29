@@ -62,6 +62,7 @@ void ItemFunctions::init(lua_State* L) {
 	Lua::registerMethod(L, "Item", "setCustomAttribute", ItemFunctions::luaItemSetCustomAttribute);
 	Lua::registerMethod(L, "Item", "removeCustomAttribute", ItemFunctions::luaItemRemoveCustomAttribute);
 	Lua::registerMethod(L, "Item", "setExpertPvpFieldContext", ItemFunctions::luaItemSetExpertPvpFieldContext);
+	Lua::registerMethod(L, "Item", "tryCutExpertPvpWall", ItemFunctions::luaItemTryCutExpertPvpWall);
 	Lua::registerMethod(L, "Item", "canBeMoved", ItemFunctions::luaItemCanBeMoved);
 
 	Lua::registerMethod(L, "Item", "setOwner", ItemFunctions::luaItemSetOwner);
@@ -680,6 +681,33 @@ int ItemFunctions::luaItemSetExpertPvpFieldContext(lua_State* L) {
 		g_game().pvp().trackField(context.ownerGuid, item);
 	}
 	Lua::pushBoolean(L, static_cast<bool>(context));
+	return 1;
+}
+
+// R-89: whether a player may cut this wall (wild growth with a machete). Cutting another player's wall
+// attacks its owner: it records the fight when allowed and sends the refusal otherwise.
+/***
+ * @function Item:tryCutExpertPvpWall
+ * @param cutter Player
+ * @return boolean
+ */
+int ItemFunctions::luaItemTryCutExpertPvpWall(lua_State* L) {
+	const auto &item = Lua::getUserdataShared<Item>(L, 1, "Item");
+	const auto &cutter = Lua::getPlayer(L, 2);
+	if (!item || !cutter) {
+		Lua::pushBoolean(L, false);
+		return 1;
+	}
+	if (!ExpertPvp::isEnabled()) {
+		Lua::pushBoolean(L, true);
+		return 1;
+	}
+
+	const auto result = g_game().pvp().tryCutWall(ExpertPvp::getFieldContext(item), cutter);
+	if (result != RETURNVALUE_NOERROR) {
+		cutter->sendCancelMessage(result);
+	}
+	Lua::pushBoolean(L, result == RETURNVALUE_NOERROR);
 	return 1;
 }
 

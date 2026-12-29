@@ -92,8 +92,6 @@ public:
 
 	void castField(const std::shared_ptr<Creature> &caster);
 	PvpFieldHit stepInField(const ExpertFieldContext &field, const std::shared_ptr<Creature> &creature);
-	/// Two players who are both in aggression never walk through each other (R-59).
-	[[nodiscard]] bool bothInFight(const std::shared_ptr<Player> &first, const std::shared_ptr<Player> &second) const;
 	[[nodiscard]] bool wallBlocks(const ExpertFieldContext &field, const std::shared_ptr<Player> &walker) const;
 	/**
 	 * Whether the viewer sees a player's wall or field in its active look (blocking wall, PvP field) or
@@ -105,7 +103,15 @@ public:
 	[[nodiscard]] bool fieldLooksActive(const ExpertFieldContext &field, const std::shared_ptr<Player> &viewer) const;
 	/// Records the block when the wall stops the walker.
 	bool tryWallStep(const ExpertFieldContext &field, const std::shared_ptr<Player> &walker);
+	/**
+	 * Whether the cutter may cut (remove) this wall (R-89). Own walls, map walls and monster walls may
+	 * always be cut. Another player's wall counts as a direct attack on its owner: allowed while the
+	 * pair is open, or when the cutter's mode and secure switch allow opening it, which records the
+	 * edge cutter -> owner. Returns the refusal to show otherwise.
+	 */
+	ReturnValue tryCutWall(const ExpertFieldContext &wall, const std::shared_ptr<Player> &cutter);
 
+	/// Opponents (a live edge either way) block each other in any mode; otherwise the blocker's mode decides (R-59, R-60).
 	[[nodiscard]] bool blocksStep(const std::shared_ptr<Player> &blocker, const std::shared_ptr<Player> &walker) const;
 	/// Records the block when the blocker stops the walker.
 	bool tryBlockStep(const std::shared_ptr<Player> &blocker, const std::shared_ptr<Player> &walker);
