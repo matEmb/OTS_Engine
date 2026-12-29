@@ -30,6 +30,9 @@ public:
 	void scheduleAll();
 
 	bool savePlayer(std::shared_ptr<Player> player);
+	/// Saves a player who is leaving the world (death or logout). The state is captured before returning,
+	/// but written by a worker, so the game does not wait for the database.
+	bool saveRemovedPlayer(const std::shared_ptr<Player> &player);
 	void saveGuild(std::shared_ptr<Guild> guild);
 
 private:

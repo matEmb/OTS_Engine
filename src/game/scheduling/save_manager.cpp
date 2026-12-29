@@ -10,6 +10,7 @@
 #include "game/scheduling/save_manager.hpp"
 
 #include "config/configmanager.hpp"
+#include "database/database.hpp"
 #include "creatures/players/grouping/guild.hpp"
 #include "game/game.hpp"
 #include "io/ioguild.hpp"
@@ -177,6 +178,27 @@ bool SaveManager::savePlayer(std::shared_ptr<Player> player) {
 		return true;
 	}
 	return doSavePlayer(player);
+}
+
+bool SaveManager::saveRemovedPlayer(const std::shared_ptr<Player> &player) {
+	// At shutdown the workers may already be gone, so write directly.
+	if (!player || g_game().getGameState() == GAME_STATE_SHUTDOWN || g_configManager().getBoolean(TOGGLE_SAVE_ASYNC)) {
+		return savePlayer(player);
+	}
+
+	{
+		Player::PlayerLock lock(player);
+		m_playerMap.erase(player->getGUID());
+		if (!IOLoginData::savePlayerDeferred(player)) {
+			logger.error("Failed to save player {}.", player->getName());
+			return false;
+		}
+	}
+
+	threadPool.detach_task([] {
+		Database::getInstance().flushDeferred();
+	});
+	return true;
 }
 
 void SaveManager::saveGuild(std::shared_ptr<Guild> guild) {
