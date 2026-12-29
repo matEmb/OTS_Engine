@@ -205,14 +205,23 @@ bool IOLoginDataSave::savePlayerFirst(const std::shared_ptr<Player> &player) {
 	Database &db = Database::getInstance();
 	const uint32_t playerGuid = player->getGUID();
 
-	DBResult_ptr result = db.storeQuery(fmt::format("SELECT `save` FROM `players` WHERE `id` = {}", playerGuid));
-	if (!result) {
-		g_logger().warn("[IOLoginData::savePlayer] - Error for select result query from player: {}", player->getName());
-		return false;
-	}
+	const auto lastLoginQuery = fmt::format("UPDATE `players` SET `lastlogin` = {}, `lastip` = {} WHERE `id` = {}", player->lastLoginSaved, player->lastIP, playerGuid);
+	// A deferred save must not wait for a SELECT, so the database picks the matching update instead.
+	const bool deferred = Database::isDeferring();
+	if (deferred) {
+		if (!db.executeQuery(lastLoginQuery + " AND `save` = 0")) {
+			return false;
+		}
+	} else {
+		DBResult_ptr result = db.storeQuery(fmt::format("SELECT `save` FROM `players` WHERE `id` = {}", playerGuid));
+		if (!result) {
+			g_logger().warn("[IOLoginData::savePlayer] - Error for select result query from player: {}", player->getName());
+			return false;
+		}
 
-	if (result->getNumber<uint16_t>("save") == 0) {
-		return db.executeQuery(fmt::format("UPDATE `players` SET `lastlogin` = {}, `lastip` = {} WHERE `id` = {}", player->lastLoginSaved, player->lastIP, playerGuid));
+		if (result->getNumber<uint16_t>("save") == 0) {
+			return db.executeQuery(lastLoginQuery);
+		}
 	}
 
 	std::string setClause;
@@ -365,7 +374,7 @@ bool IOLoginDataSave::savePlayerFirst(const std::shared_ptr<Player> &player) {
 		appendColumn("`blessings{}` = {}", i, static_cast<uint32_t>(player->getBlessingCount(static_cast<uint8_t>(i))));
 	}
 
-	if (!db.executeQuery(fmt::format("UPDATE `players` SET {} WHERE `id` = {}", setClause, playerGuid))) {
+	if (!db.executeQuery(fmt::format("UPDATE `players` SET {} WHERE `id` = {}{}", setClause, playerGuid, deferred ? " AND `save` != 0" : ""))) {
 		return false;
 	}
 	return true;

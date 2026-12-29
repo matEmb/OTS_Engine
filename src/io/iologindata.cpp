@@ -17,6 +17,7 @@
 #include "game/game.hpp"
 #include "creatures/monsters/monster.hpp"
 #include "creatures/players/player.hpp"
+#include "kv/kv.hpp"
 #include "lib/metrics/metrics.hpp"
 #include "enums/account_type.hpp"
 #include "enums/account_errors.hpp"
@@ -104,6 +105,11 @@ bool IOLoginData::loadPlayer(const std::shared_ptr<Player> &player, const DBResu
 		if (!IOLoginDataLoad::loadPlayerBasicInfo(player, result)) {
 			g_logger().warn("[{}] - Failed to load player basic info", __FUNCTION__);
 			return false;
+		}
+
+		if (!disableIrrelevantInfo) {
+			// Logging in reads well over a hundred KV keys; fetch them all in one query.
+			g_kv().preload(fmt::format("player.{}.", player->getGUID()));
 		}
 
 		// Experience load
@@ -207,6 +213,18 @@ bool IOLoginData::savePlayer(const std::shared_ptr<Player> &player) {
 
 		return success;
 	} catch (const DatabaseException &e) {
+		g_logger().error("[{}] Exception occurred: {}", __FUNCTION__, e.what());
+	}
+
+	return false;
+}
+
+bool IOLoginData::savePlayerDeferred(const std::shared_ptr<Player> &player) {
+	try {
+		return Database::getInstance().deferQueries([&player] {
+			return savePlayerGuard(player);
+		});
+	} catch (const std::exception &e) {
 		g_logger().error("[{}] Exception occurred: {}", __FUNCTION__, e.what());
 	}
 

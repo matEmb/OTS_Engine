@@ -41,6 +41,8 @@ public:
 	static void loadOnlyDataForOnlinePlayer(const std::shared_ptr<Player> &player, const std::shared_ptr<DBResult> &result);
 
 	static bool savePlayer(const std::shared_ptr<Player> &player);
+	/// Captures the player's state now and queues it for the database; see Database::deferQueries().
+	static bool savePlayerDeferred(const std::shared_ptr<Player> &player);
 
 	/**
 	 * @brief Saves data components that are only relevant when the player is online.

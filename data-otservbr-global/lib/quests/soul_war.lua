@@ -1,4 +1,8 @@
 SoulWarQuest = {
+	-- Checks whether players are inside a Soul War zone. All five taint effects depend on it:
+	-- while false, players still gain and keep taints, but the taints do nothing.
+	taintZoneChecksEnabled = false,
+
 	-- Item ids
 	-- Goshnar's Hatred
 	bagYouDesireItemId = 34109,
@@ -1456,6 +1460,10 @@ function Monster:removeGoshnarsMegalomaniaMonsters(zone)
 end
 
 function Player:getSoulWarZoneMonster()
+	if not SoulWarQuest.taintZoneChecksEnabled then
+		return nil
+	end
+
 	local zoneMonsterName = nil
 	for zoneName, monsterName in pairs(SoulWarQuest.areaZones.monsters) do
 		local zone = Zone.getByName(zoneName)
