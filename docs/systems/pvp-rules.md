@@ -55,8 +55,10 @@ The specification leaves these points open. The code settles them as follows:
 - **Kill shares (R-83):** up to `pvpMaxFullParticipants` damage dealers split one
   kill by damage. More of them split that many kills, with at most one kill each.
   `splitKillByDamage` contains the whole rule.
-- **Walking in aggression (R-59):** two players who are both in aggression cannot
-  walk through each other, whatever their hand modes (`bothInFight`).
+- **Walking in aggression (R-59):** only opponents (a live edge either way) block
+  each other, both ways and in any mode. Fighters on the same side and players of
+  separate fights pass each other; the blocker's mode may still block a stranger
+  and open the fight (R-60).
 - **Field looks (R-24):** players' walls and fields look active or harmless per
   viewer. A red-fist field looks harmless until its owner and the viewer fight.
 - **Field PZ blocks (R-14):** only a field cast in red fist gives a PZ block, at
@@ -91,6 +93,11 @@ The specification leaves these points open. The code settles them as follows:
   stacks the new wall on top instead of replacing the old one. Non-blocking items
   can be thrown onto a wall tile and lie under the walls; they can be taken only
   through Browse Field by a player first on their own tile's stack.
+- **Cutting wild growth (R-89):** `onUseMachete` asks `Item:tryCutExpertPvpWall`
+  (`PvpService::tryCutWall`). Own, staff, map and monster walls are always cut.
+  Another player's wall is a direct attack on its owner without damage: allowed
+  while the pair is open, or when the cutter's mode and secure switch let them
+  open it, which records the edge cutter -> owner.
 
 ## Configuration
 

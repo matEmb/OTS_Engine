@@ -178,37 +178,58 @@ A field remembers the **owner's mode at the moment it was cast**. Changing mode 
 - **You can take an item from under a magic wall only through Browse Field**, and only when you are first on the stack of your own tile, with no one standing under you.
 - When the owner dies, rune walls disappear too (this was missed before: R-87a now covers the magic wall and wild growth runes).
 
+### Cutting wild growth (R-89)
+
+Wild growth can be cut with a machete, including the rune's wild growth, which couldn't be cut before.
+
+- **Your own wild growth**, and map or monster wild growth: you can always cut it. Nothing is recorded.
+- **Another player's wild growth**: cutting it counts as **attacking its owner**, without damage.
+  - Allowed if you and the owner **already fight each other**, in any mode and with secure on.
+  - Otherwise allowed if your mode and secure switch let you attack the owner, the same as hitting them. This **opens the fight**: your edge to the owner, with a white skull and PZ block if the attack is unjustified.
+  - Otherwise refused with "Turn secure mode off if you really want to attack unmarked players." or "You may not attack this player.", and nothing happens.
+- The owner's party and guild members can't cut it. The owner doesn't need to be online.
+- Cutting alone gives no part in a kill, like choosing a target.
+
 ---
 
 ## 8. Body blocking (walking into a player)
 
-Two rules, and either one is enough to stop the step.
+Two rules, and either one is enough to stop the step. Walls follow the same two rules for their owner (section 7).
 
-**Rule 1 (R-60): the blocker's mode decides.** P stands still and M walks into P.
+**Rule 1 (R-59): opponents block each other.** If M and P fight **each other** (either one attacked, blocked, targeted or joined against the other in the last 60 s), neither can walk through the other, in any mode. Nothing new is recorded beyond refreshing the existing edge.
+
+Being in a fight is **not** enough. Players on the same side of a fight, and players from separate fights, walk through each other.
+
+| Situation (A attacked B; A is white-skulled and PZ-blocked) | Can't walk through each other | Walk through each other |
+|---|---|---|
+| A attacked B | A and B | C and D, with A and with B |
+| A attacked B, C attacked A | A and B, A and C | B and C |
+| A attacked B and C | A and B, A and C | B and C |
+| A attacked B, C and D attacked A | A and B, A and C, A and D | B, C and D among themselves |
+| A attacked B, C attacked D (two separate fights) | A and B, C and D | A or B with C or D |
+
+The table assumes nobody's mode blocks strangers. Rule 2 can add more blocking on top.
+
+**Rule 2 (R-60): the blocker's mode may block a stranger and open a fight.** P stands still and M walks into P, and they don't fight each other yet.
 
 | P's mode | P blocks M when M… | What M gets | What P gets |
 |---|---|---|---|
-| Dove | only when P and M already fight each other (R-60b) | step refused | edge P → M refreshed |
+| Dove | never (only Rule 1) | walks through | nothing |
 | White hand | attacked P or P's party or guild | step refused | edge P → M, justified, **no PZ** |
 | Yellow hand | the above, **or is skulled** | step refused | edge P → M, justified; **PZ block unless M attacked P or P's party or guild** |
 | Red fist | is anyone outside P's party and guild | step refused | edge P → M; if M is unmarked: **white skull and PZ block for P** |
 
-- In every mode, P also blocks anyone P is already fighting (R-60b).
 - Each refused step attempt counts again. Holding the walk key keeps P's edge, and P's white skull, alive.
 - A black-skulled P can't block an unmarked M; M walks through.
 - M's own mode doesn't matter.
 
-**Rule 2 (R-59): two fighters never walk through each other.** If **both** M and P are in aggression, in any fight and in any mode, M can't step onto P. **This records nothing**: no edge, skull or block.
-
-- It doesn't apply in PZs, no-PvP zones or below level 7, where players still pass through.
-- It doesn't apply to walls.
-- ⚠️ This is the "step 6" rule that still needs confirming.
+**Where neither rule applies:** in PZs, no-PvP zones and below level 7, players walk through each other as in normal Tibia. Staff always walk through. Party and guild members never block each other.
 
 **Example** (A is white-skulled and attacking B; C is in yellow hand):
 
-- A walks into C or C's wall: refused. C's edge to A opens; C joins the fight against A; C gets a PZ block, because A didn't attack C or C's party or guild.
-- B walks into C: B walks through C while C isn't in a fight. **Once C is in a fight, R-59 stops B too.** That is the pending question.
-- B walks into C's wall: passes. Rule 2 doesn't apply to walls.
+- A walks into C or C's wall: refused (Rule 2, C's mode blocks skulled players). C's edge to A opens; C joins the fight against A; C gets a PZ block, because A didn't attack C or C's party or guild. From now on C also blocks A by Rule 1.
+- B walks into C, or C walks into B: they pass. They aren't fighting each other, and B isn't skulled.
+- B walks into C's wall: passes, for the same reason.
 
 ---
 
@@ -389,7 +410,7 @@ Monsters are **not** part of PvP: no edges, skulls or frames.
 
 1. ~~Dove walls block nobody except their owner.~~ Fixed: inside an open fight, every wall blocks the owner's opponent, whatever mode it was cast in (R-60b).
 2. **A party or guild member can't push their own fighting teammate** until they join the fight. The rule is "only from the same fight", so it applies to allies too.
-3. **R-59 (step 6)**: once C is in any fight, B, who is also fighting, can't walk through C either. This is still waiting for confirmation.
+3. ~~R-59: any two fighters block each other.~~ Fixed: only opponents block each other; same-side fighters and separate fights pass (section 8).
 4. **Healing your own opponent** is allowed in both directions: the attacker may heal the victim, and the victim may heal the attacker.
 5. **White hand can't heal a teammate if the attacker has only targeted them** and hasn't yet damaged, debuffed or blocked them. Only yellow hand and red fist can.
 6. **Joining by healing never gives the healer a white skull.** It skips attackers it couldn't justly attack, and doesn't refuse the heal.

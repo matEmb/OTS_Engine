@@ -2,7 +2,7 @@
 
 Version 1.1 · 2026-12-21 · Source of truth for the PvP implementation. Test scenarios live in `scenarios.yaml`; the task brief is `docs/pvp/IMPLEMENTATION.md` maps every rule to its code.
 
-**Changes in 1.1** (the spec now matches the server): R-24 field and wall looks; R-59 fighters do not pass each other; chain spells and debuffs placed in `tryHarm` (R-17, R-74); R-39 orange wording fixed to match R-33; R-83 share split spelled out; R-67 own fields hurt the caster on every world; R-14 only red-fist fields give a PZ block, and a new field hits players already on its tiles; R-80 flat damage bonuses; R-60a walls block like their owner; R-60b modes only open a fight, and inside an open fight bodies, walls, fields and summons act whatever the mode; R-87a death drops the player's part in later kills and removes their walls (rune walls included), fields and summons; R-88 players on magic walls can be attacked, magic walls stack on other players' walls, and items lie under them; R-72 only a party or guild member's fight can be joined; R-70a healing by mode, and joining a fight by healing; R-71 helping a PZ-blocked player gives a PZ block; R-56 turning secure on keeps an open fight; R-16 choosing a target opens the fight; R-81 only harm or help takes part in a kill; damage-over-time ticks (Edge cases); Config table uses the real `config.lua` keys.
+**Changes in 1.1** (the spec now matches the server): R-24 field and wall looks; R-59 only opponents (a live edge either way) block each other, not every two fighters; chain spells and debuffs placed in `tryHarm` (R-17, R-74); R-39 orange wording fixed to match R-33; R-83 share split spelled out; R-67 own fields hurt the caster on every world; R-14 only red-fist fields give a PZ block, and a new field hits players already on its tiles; R-80 flat damage bonuses; R-60a walls block like their owner; R-60b modes only open a fight, and inside an open fight bodies, walls, fields and summons act whatever the mode; R-87a death drops the player's part in later kills and removes their walls (rune walls included), fields and summons; R-88 players on magic walls can be attacked, magic walls stack on other players' walls, and items lie under them; R-89 cutting another player's wild growth attacks its owner; R-72 only a party or guild member's fight can be joined; R-70a healing by mode, and joining a fight by healing; R-71 helping a PZ-blocked player gives a PZ block; R-56 turning secure on keeps an open fight; R-16 choosing a target opens the fight; R-81 only harm or help takes part in a kill; damage-over-time ticks (Edge cases); Config table uses the real `config.lua` keys.
 
 This spec defines Open PvP combat for implementation: who may harm whom, how aggression is recorded, which skulls and frames each viewer sees, and how kills are judged. Rules carry IDs (R-xx) so code and tests can cite them. Where the project rule differs from retail Tibia, a **Retail note** says so and a config flag picks the behaviour.
 
@@ -255,9 +255,19 @@ A block is an offensive action with zero damage, so a red-fist player who is wal
 
 **R-61** A refused step calls `tryHarm(P, M, BLOCK)` once per step attempt. Holding the walk key repeats it each step attempt and keeps the edge, and a white skull, alive.
 
-**R-62** When P does not block, M passes through P's tile, unless R-59 applies. Nothing is recorded. M's own mode does not matter for the step.
+**R-62** When P does not block, M passes through P's tile. Nothing is recorded. M's own mode does not matter for the step.
 
-**R-59 Fighters do not pass each other.** Besides R-60, when both M and P are in aggression (R-03), in any situations, M cannot step onto P's tile, whatever their modes. This records nothing: no edge, block or skull. Its only effect is the refused step; if P's mode also blocks M, R-60 and R-61 apply as usual. Where players normally walk through each other (protection zones, no-PvP zones, players under the protection level) that still applies. Walls follow R-60 and R-65 only.
+**R-59 Only opponents block each other.** M and P block each other, in both directions and in any mode, only when they fight each other: a live edge `M -> P` or `P -> M` (R-60b). Being in aggression is not enough. Fighters on the same side of a fight (both attacking the same player, or both attacked by the same player) pass each other, and so do players of separate fights. On top of that, P's mode may block a player P does not fight yet and open the fight (R-60). The same pair rule holds for walls (R-60a, R-60b), and for fields, bombs and summons (R-17, R-60b). Where players normally walk through each other (protection zones, no-PvP zones, players under the protection level) that still applies.
+
+Examples (A attacked B; A is white-skulled and PZ-blocked; nobody's mode blocks a stranger):
+
+| Situation | Blocked both ways | Pass each other |
+| --- | --- | --- |
+| A attacked B | A–B | C and D with A and B |
+| A attacked B, C attacked A | A–B, A–C | B–C |
+| A attacked B and C | A–B, A–C | B–C |
+| A attacked B, C and D attacked A | A–B, A–C, A–D | B–C, B–D, C–D |
+| A attacked B, C attacked D | A–B, C–D | A or B with C or D |
 
 **R-60a Walls block like their owner.** A player's magic wall or wild growth blocks exactly whom its owner would block in person (R-60), using the owner's mode stored when the wall was cast (R-65). The owner is always blocked by their own wall. A refused step onto the wall is `tryHarm(owner, M, BLOCK)`: it opens or refreshes the edge `owner -> M` and gives the same white skull and PZ block as a body block. Outside a fight, a dove wall blocks nobody but its owner. The field rules R-14, R-17 and R-66 do not apply to walls.
 
@@ -275,6 +285,13 @@ Players outside that pair are still judged by the mode: a wall that blocks A bec
 - A magic wall can be cast on a tile that already holds magic walls, as long as none of them is the caster's own and nothing else on the tile blocks. The new wall goes on top; the old ones stay and each decays on its own time. A tile with the caster's own wall refuses another one from them ("There is not enough room"). Wild growth does not stack.
 - Items that do not block (anything that is not a field or a solid item) can be thrown onto a magic wall's tile. They lie under the walls, so they cannot be picked up from the map while a wall stands.
 - An item under a magic wall can be taken only through Browse Field, and only by a player who is first on their own tile's stack (no other creature, except a GM in ghost mode, stands under them).
+
+**R-89 Cutting wild growth.** Any wild growth can be cut with a machete (or a tool that works as one), including the wild growth rune's wall on Open PvP and no-PvP worlds. Who may cut it:
+
+- Its owner, staff, and anyone for a map or monster wild growth: always, and nothing is recorded.
+- Another player's wild growth: cutting it counts as a direct attack on its owner, without damage (secure mode and R-56 rules). It is allowed when the cutter and the owner already fight each other (a live edge either way, any mode, secure on included), or when the cutter's mode and secure switch let them open a fight with the owner. Then it opens or refreshes the edge `cutter -> owner`, with the usual white skull, logout and PZ block rules. Otherwise the cut is refused with the secure-mode or "You may not attack this player" message, and nothing is recorded. The owner's party and guild members cannot cut it, and players under the protection level cannot cut another player's wild growth.
+- The owner does not need to be online. In a PvP arena anyone may cut it, and nothing is recorded.
+- Like choosing a target (R-81), a cut alone is no part in a kill.
 
 **R-63** Unjustified points from blocking: blocking a player who then dies at others' hands within 5 min adds assisted-kill points to P (R-83).
 
@@ -426,7 +443,7 @@ Hardcore preset: no skulls, no unjustified points, expert mode fixed to red fist
 
 ## Test scenarios
 
-Sixty-nine scenarios cover the rules above; each lists the rules it proves. R-24 and R-59 have no scenario row; unit tests in `pvp_service_test.cpp` and `expert_pvp_test.cpp` cover them. Baseline unless a row says otherwise: Open PvP, all six players unmarked, level-equal, outside any PZ, past login protection, in white hand mode with secure on, in different parties and guilds, `supportRule = SAME_SIDE`. Rows within a group run in order on shared state.
+Sixty-nine scenarios cover the rules above; each lists the rules it proves. R-24 and R-59 have no scenario row; unit tests in `pvp_service_test.cpp`, `expert_pvp_test.cpp` and `pvp_engine_test.cpp` (`R59_*`) cover them. Baseline unless a row says otherwise: Open PvP, all six players unmarked, level-equal, outside any PZ, past login protection, in white hand mode with secure on, in different parties and guilds, `supportRule = SAME_SIDE`. Rows within a group run in order on shared state.
 
 ### 1. Red fist block and helping (base case)
 

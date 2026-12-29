@@ -609,6 +609,78 @@ TEST_F(PvpScenarioTest, R60b_OpenFightBlocksWhateverTheMode) {
 	EXPECT_EQ(PvpResult::PassThrough, walkInto(B, A).result);
 }
 
+TEST_F(PvpScenarioTest, R59_OnlyOpponentsBlockEachOther) {
+	// Checks without recording, so one refused step does not open a pair the next check reads.
+	const auto blocks = [&](uint32_t mover, uint32_t blocker) {
+		return engine.evaluate(action(blocker, mover, PvpSource::Block), now).result == PvpResult::Ok;
+	};
+	const auto expectOnly = [&](const std::set<std::pair<uint32_t, uint32_t>> &opponents) {
+		for (const auto mover : { A, B, C, D }) {
+			for (const auto blocker : { A, B, C, D }) {
+				if (mover != blocker) {
+					const bool opposed = opponents.contains(std::minmax(mover, blocker));
+					EXPECT_EQ(opposed, blocks(mover, blocker)) << mover << " into " << blocker;
+				}
+			}
+		}
+	};
+
+	// A (white hand, secure off) attacks B: only A and B block each other; C and D pass both.
+	setSecure(A, false);
+	ASSERT_EQ(PvpResult::Ok, hit(A, B).result);
+	expectOnly({ { A, B } });
+
+	// C and D (yellow hand) attack white-skulled A: each blocks A both ways, while B, C and D, on the
+	// same side, pass each other.
+	select(C, PVP_MODE_YELLOW_HAND);
+	ASSERT_EQ(PvpResult::Ok, hit(C, A).result);
+	expectOnly({ { A, B }, { A, C } });
+	select(D, PVP_MODE_YELLOW_HAND);
+	ASSERT_EQ(PvpResult::Ok, hit(D, A).result);
+	expectOnly({ { A, B }, { A, C }, { A, D } });
+}
+
+TEST_F(PvpScenarioTest, R59_OneAttackerOfTwoVictimsIsBlockedByBoth) {
+	const auto blocks = [&](uint32_t mover, uint32_t blocker) {
+		return engine.evaluate(action(blocker, mover, PvpSource::Block), now).result == PvpResult::Ok;
+	};
+	setSecure(A, false);
+	ASSERT_EQ(PvpResult::Ok, hit(A, B).result);
+	ASSERT_EQ(PvpResult::Ok, hit(A, C).result);
+
+	EXPECT_TRUE(blocks(A, B));
+	EXPECT_TRUE(blocks(A, C));
+	EXPECT_TRUE(blocks(B, A));
+	EXPECT_TRUE(blocks(C, A));
+	EXPECT_FALSE(blocks(B, C));
+	EXPECT_FALSE(blocks(C, B));
+}
+
+TEST_F(PvpScenarioTest, R59_SeparateFightsDoNotBlockEachOther) {
+	const auto blocks = [&](uint32_t mover, uint32_t blocker) {
+		return engine.evaluate(action(blocker, mover, PvpSource::Block), now).result == PvpResult::Ok;
+	};
+	setSecure(A, false);
+	setSecure(C, false);
+	ASSERT_EQ(PvpResult::Ok, hit(A, B).result);
+	ASSERT_EQ(PvpResult::Ok, hit(C, D).result);
+
+	EXPECT_TRUE(blocks(A, B));
+	EXPECT_TRUE(blocks(B, A));
+	EXPECT_TRUE(blocks(C, D));
+	EXPECT_TRUE(blocks(D, C));
+	for (const auto first : { A, B }) {
+		for (const auto second : { C, D }) {
+			EXPECT_FALSE(blocks(first, second)) << first << " into " << second;
+			EXPECT_FALSE(blocks(second, first)) << second << " into " << first;
+		}
+	}
+
+	// The mode still blocks strangers on top: a red-fist C stops A even though they do not fight.
+	select(C, PVP_MODE_RED_FIST);
+	EXPECT_TRUE(blocks(A, C));
+}
+
 TEST_F(PvpScenarioTest, T22_WhiteHandBlocksPartyAttacker) {
 	view.party = { { A, 1 }, { C, 1 } };
 	select(B, PVP_MODE_RED_FIST);

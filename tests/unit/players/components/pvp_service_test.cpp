@@ -163,33 +163,47 @@ TEST_F(PvpServiceTest, TurningSecureModeOffAllowsChosenTargetOnly) {
 	EXPECT_EQ(SKULL_WHITE, attacker->getSkull());
 }
 
-TEST_F(PvpServiceTest, PlayersInFightsCannotWalkThroughEachOther) {
-	// The players here have no map tile, so the zone lookup in blocksStep cannot run; bothInFight is
-	// the whole project rule that blocksStep adds to R-60.
-	const auto attacker = addPlayer(1, PVP_MODE_RED_FIST);
+TEST_F(PvpServiceTest, CuttingAWildGrowthAttacksItsOwner) {
+	// R-89. The players have no map tile, like the other tests here.
+	const auto owner = addPlayer(1, PVP_MODE_DOVE);
+	const auto cutter = addPlayer(2, PVP_MODE_WHITE_HAND);
+	const auto staff = addPlayer(3, PVP_MODE_DOVE, true);
+	const auto wall = ExpertPvp::makeFieldContext(1, PVP_MODE_DOVE, true, ITEM_WILDGROWTH_SAFE, true);
+	ASSERT_TRUE(ExpertPvp::isOwnedWall(wall));
+
+	// Own, staff and map walls: always, and nothing is recorded.
+	EXPECT_EQ(RETURNVALUE_NOERROR, pvp.tryCutWall(wall, owner));
+	EXPECT_EQ(RETURNVALUE_NOERROR, pvp.tryCutWall(wall, staff));
+	EXPECT_EQ(RETURNVALUE_NOERROR, pvp.tryCutWall(ExpertFieldContext {}, cutter));
+	EXPECT_FALSE(pvp.isLogoutBlocked(1));
+	EXPECT_FALSE(pvp.isLogoutBlocked(3));
+
+	// Secure on, and white hand does not allow attacking the unmarked owner: refused, nothing recorded.
+	EXPECT_EQ(RETURNVALUE_TURNSECUREMODETOATTACKUNMARKEDPLAYERS, pvp.tryCutWall(wall, cutter));
+	EXPECT_FALSE(pvp.hasAttacked(2, 1));
+
+	// Secure off: cutting opens the fight like a direct attack, with a white skull.
+	pvp.requestTactics(cutter, PVP_MODE_WHITE_HAND, false);
+	EXPECT_EQ(RETURNVALUE_NOERROR, pvp.tryCutWall(wall, cutter));
+	EXPECT_TRUE(pvp.hasAttacked(2, 1));
+	EXPECT_EQ(SKULL_WHITE, cutter->getSkull());
+
+	// Back on secure, the open fight still lets the cutter cut the owner's walls.
+	pvp.requestTactics(cutter, PVP_MODE_DOVE, true);
+	EXPECT_EQ(RETURNVALUE_NOERROR, pvp.tryCutWall(wall, cutter));
+}
+
+TEST_F(PvpServiceTest, OwnersOpponentMayCutTheWallInAnyMode) {
+	const auto owner = addPlayer(1, PVP_MODE_RED_FIST);
 	const auto victim = addPlayer(2, PVP_MODE_DOVE);
-	const auto other = addPlayer(3, PVP_MODE_RED_FIST);
-	const auto otherVictim = addPlayer(4, PVP_MODE_DOVE);
-	const auto staff = addPlayer(5, PVP_MODE_DOVE, true);
+	const auto wall = ExpertPvp::makeFieldContext(1, PVP_MODE_RED_FIST, false, ITEM_WILDGROWTH_SAFE, true);
 
-	EXPECT_FALSE(pvp.bothInFight(attacker, victim));
-	ASSERT_TRUE(pvp.tryHarm(attacker, victim, PvpSource::Direct));
-	EXPECT_TRUE(pvp.bothInFight(attacker, victim));
-	EXPECT_TRUE(pvp.bothInFight(victim, attacker));
-	// A player outside any fight is not affected, in either role.
-	EXPECT_FALSE(pvp.bothInFight(attacker, other));
-	EXPECT_FALSE(pvp.bothInFight(other, victim));
-
-	// Fighters of two separate fights block each other too.
-	ASSERT_TRUE(pvp.tryHarm(other, otherVictim, PvpSource::Direct));
-	EXPECT_TRUE(pvp.bothInFight(victim, otherVictim));
-	EXPECT_TRUE(pvp.bothInFight(other, attacker));
-	// The rule records nothing between them.
-	EXPECT_FALSE(pvp.hasAttacked(2, 4));
-	EXPECT_FALSE(pvp.hasAttacked(4, 2));
-
-	EXPECT_FALSE(pvp.bothInFight(staff, attacker));
-	EXPECT_FALSE(pvp.bothInFight(attacker, nullptr));
+	EXPECT_EQ(RETURNVALUE_TURNSECUREMODETOATTACKUNMARKEDPLAYERS, pvp.tryCutWall(wall, victim));
+	ASSERT_TRUE(pvp.tryHarm(owner, victim, PvpSource::Direct));
+	// The owner attacked the victim: the victim, even in dove with secure on, may cut back, justified.
+	EXPECT_EQ(RETURNVALUE_NOERROR, pvp.tryCutWall(wall, victim));
+	EXPECT_EQ(SKULL_NONE, victim->getSkull());
+	EXPECT_FALSE(pvp.isPzBlocked(2));
 }
 
 TEST_F(PvpServiceTest, RedFistFieldLooksHarmlessUntilTheFightStarts) {

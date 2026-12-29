@@ -174,37 +174,58 @@ Pole zapamiętuje **tryb właściciela z chwili rzucenia**. Późniejsza zmiana 
 - **Przedmioty spod magic walla można zabrać tylko przez Browse Field**, i tylko wtedy, gdy jesteś pierwszy na stosie własnego pola, czyli nikt nie stoi pod tobą.
 - Gdy właściciel zginie, ściany z run też znikają (wcześniej to pominięto: R-87a obejmuje teraz runy magic wall i wild growth).
 
+### Wycinanie wild growth (R-89)
+
+Wild growth można wyciąć maczetą, także ten z runy, którego wcześniej nie dało się wyciąć.
+
+- **Własny wild growth** oraz wild growth z mapy lub potworów: zawsze możesz wyciąć. Nic nie jest zapisywane.
+- **Wild growth innego gracza**: wycięcie liczy się jako **atak na jego właściciela**, bez obrażeń.
+  - Dozwolone, jeśli ty i właściciel **już ze sobą walczycie**, w dowolnym trybie i przy włączonym secure.
+  - W przeciwnym razie dozwolone, jeśli twój tryb i przełącznik secure pozwalają zaatakować właściciela, tak samo jak uderzenie. To **otwiera walkę**: twoja krawędź do właściciela, z białą czaszką i blokadą PZ, jeśli atak jest nieusprawiedliwiony.
+  - W pozostałych przypadkach odmowa z komunikatem „Turn secure mode off if you really want to attack unmarked players.” albo „You may not attack this player.”; nic się nie dzieje.
+- Członkowie drużyny i gildii właściciela nie mogą go wyciąć. Właściciel nie musi być online.
+- Samo wycięcie nie daje udziału w zabójstwie, tak jak wybranie celu.
+
 ---
 
 ## 8. Blokowanie ciałem (wchodzenie w gracza)
 
-Dwie zasady; każda z nich wystarczy, żeby zatrzymać krok.
+Dwie zasady; każda z nich wystarczy, żeby zatrzymać krok. Ściany stosują te same dwie zasady w imieniu właściciela (sekcja 7).
 
-**Zasada 1 (R-60): decyduje tryb blokującego.** P stoi w miejscu, a M próbuje w niego wejść.
+**Zasada 1 (R-59): przeciwnicy blokują się nawzajem.** Jeśli M i P walczą **ze sobą** (jeden z nich zaatakował, zablokował, wybrał jako cel albo dołączył przeciw drugiemu w ciągu ostatnich 60 s), żaden nie przejdzie przez drugiego, w dowolnym trybie. Nic nowego nie jest zapisywane poza odświeżeniem istniejącej krawędzi.
+
+Samo bycie w walce **nie** wystarcza. Gracze po tej samej stronie walki oraz gracze z osobnych walk przechodzą przez siebie.
+
+| Sytuacja (A zaatakował B; A ma białą czaszkę i blokadę PZ) | Nie przechodzą przez siebie | Przechodzą przez siebie |
+|---|---|---|
+| A zaatakował B | A i B | C i D, z A i z B |
+| A zaatakował B, C zaatakował A | A i B, A i C | B i C |
+| A zaatakował B i C | A i B, A i C | B i C |
+| A zaatakował B, C i D zaatakowali A | A i B, A i C, A i D | B, C i D między sobą |
+| A zaatakował B, C zaatakował D (dwie osobne walki) | A i B, C i D | A lub B z C lub D |
+
+Tabela zakłada, że tryb nikogo nie blokuje obcych. Zasada 2 może dodać blokowanie.
+
+**Zasada 2 (R-60): tryb blokującego może zablokować obcego i otworzyć walkę.** P stoi w miejscu, a M próbuje w niego wejść, i jeszcze ze sobą nie walczą.
 
 | Tryb P | P blokuje M, gdy M… | Co dostaje M | Co dostaje P |
 |---|---|---|---|
-| Dove | tylko gdy P i M już ze sobą walczą (R-60b) | krok odrzucony | odświeżenie krawędzi P → M |
+| Dove | nigdy (tylko Zasada 1) | przechodzi | nic |
 | White Hand | zaatakował P albo drużynę lub gildię P | krok odrzucony | krawędź P → M, usprawiedliwiona, **bez blokady PZ** |
 | Yellow Hand | jak wyżej **albo ma czaszkę** | krok odrzucony | krawędź P → M, usprawiedliwiona; **blokada PZ, chyba że M zaatakował P albo drużynę lub gildię P** |
 | Red Fist | jest kimkolwiek spoza drużyny i gildii P | krok odrzucony | krawędź P → M; jeśli M jest nieoznaczony: **biała czaszka i blokada PZ dla P** |
 
-- W każdym trybie P blokuje też każdego, z kim już walczy (R-60b).
 - Każda odrzucona próba kroku liczy się od nowa. Trzymanie klawisza ruchu utrzymuje krawędź P i białą czaszkę P.
 - P z czarną czaszką nie może zablokować nieoznaczonego M; M przechodzi.
 - Tryb M nie ma znaczenia.
 
-**Zasada 2 (R-59): dwóch walczących nigdy nie przechodzi przez siebie.** Jeśli **obaj**, M i P, są w agresji, w dowolnej walce i dowolnym trybie, M nie może wejść na pole P. **Nic nie jest zapisywane**: bez krawędzi, czaszki i blokady.
-
-- Nie działa w PZ, w strefach bez PvP ani poniżej 7 poziomu, gdzie gracze nadal przez siebie przechodzą.
-- Nie dotyczy ścian.
-- ⚠️ To zasada „kroku 6”, która nadal czeka na potwierdzenie.
+**Gdzie żadna zasada nie działa:** w PZ, w strefach bez PvP i poniżej 7 poziomu gracze przechodzą przez siebie jak w zwykłej Tibii. Obsługa serwera zawsze przechodzi. Członkowie drużyny i gildii nigdy się nie blokują.
 
 **Przykład** (A ma białą czaszkę i atakuje B; C jest w Yellow Hand):
 
-- A wchodzi w C lub w ścianę C: krok odrzucony. Otwiera się krawędź C do A; C dołącza do walki przeciw A; C dostaje blokadę PZ, bo A nie atakował C ani drużyny lub gildii C.
-- B wchodzi w C: B przechodzi przez C, dopóki C nie walczy. **Gdy C jest w walce, R-59 zatrzymuje także B.** To jest pytanie, które czeka na odpowiedź.
-- B wchodzi w ścianę C: przechodzi. Zasada 2 nie dotyczy ścian.
+- A wchodzi w C lub w ścianę C: krok odrzucony (Zasada 2, tryb C blokuje graczy z czaszką). Otwiera się krawędź C do A; C dołącza do walki przeciw A; C dostaje blokadę PZ, bo A nie atakował C ani drużyny lub gildii C. Od tej chwili C blokuje A także Zasadą 1.
+- B wchodzi w C albo C w B: przechodzą. Nie walczą ze sobą, a B nie ma czaszki.
+- B wchodzi w ścianę C: przechodzi, z tego samego powodu.
 
 ---
 
@@ -386,7 +407,7 @@ Potwory **nie** biorą udziału w PvP: nie mają krawędzi, czaszek ani ramek.
 
 1. ~~Ściany w trybie Dove blokują tylko właściciela.~~ Naprawione: w otwartej walce każda ściana blokuje przeciwnika właściciela, w jakimkolwiek trybie ją postawiono (R-60b).
 2. **Członek drużyny lub gildii nie może przepchnąć walczącego towarzysza**, dopóki nie dołączy do jego walki. Zasada brzmi „tylko z tej samej walki”, więc dotyczy też sojuszników.
-3. **R-59 (krok 6)**: gdy C jest w jakiejkolwiek walce, B, który też walczy, nie może przejść przez C. Nadal czeka na potwierdzenie.
+3. ~~R-59: każdych dwóch walczących się blokuje.~~ Naprawione: blokują się tylko przeciwnicy; gracze po tej samej stronie i z osobnych walk przechodzą (sekcja 8).
 4. **Leczenie własnego przeciwnika** jest dozwolone w obie strony: atakujący może leczyć ofiarę, a ofiara atakującego.
 5. **White Hand nie może leczyć towarzysza, którego atakujący tylko wybrał jako cel** i jeszcze go nie zranił, nie zdebuffował ani nie zablokował. Mogą to tylko Yellow Hand i Red Fist.
 6. **Dołączenie przez leczenie nigdy nie daje leczącemu białej czaszki.** Pomija atakujących, których nie można zaatakować z usprawiedliwieniem, i nie odrzuca leczenia.

@@ -41,7 +41,7 @@ and `pvp_service_test.cpp`.
 | R-22 | Frames are only produced by `viewerFrame` → `PvpService::markFor` → client packet |
 | R-23 | `PvpEngine::viewerFrame` (`isOpened` reads both directions) |
 | R-24 | `PvpService::fieldLooksActive`, `ExpertPvp::harmlessFieldLook`; client look in `protocolgame.cpp` `getViewerAwareItemId`; redrawn by `PvpService::refreshFields` |
-| R-59 | `PvpService::bothInFight`, used by `blocksStep` |
+| R-59 | `PvpEngine::evaluate` (Block: an open pair blocks in any mode), used by `PvpService::blocksStep`; tests `R59_*` in `pvp_engine_test.cpp` |
 | R-30 | `PvpEngine::isJustified` |
 | R-31 | `PvpEngine::giveWhiteSkull`, ends in `sweep` with the logout block |
 | R-32, R-37, R-38 | `PvpEngine::viewerSkull` (yellow) |
@@ -71,6 +71,7 @@ and `pvp_service_test.cpp`.
 | R-87 | `PvpEngine::clearPlayer` → `AggressionGraph::erasePlayer` |
 | R-87a | `PvpEngine::clearPlayer` drops the player's participations; `Combat` item creation and `Item:setExpertPvpFieldContext` (rune walls) → `PvpService::trackField`; `PvpService::onPlayerDeath` → `removeLeftovers` |
 | R-88 | `Tile::blocksProjectilesOnlyByMagicWalls` in `Combat::canDoCombat`; `Tile::canStackMagicWall` in `Spell::playerRuneSpellCheck` (`Spell:stacksOnWalls`); `Tile::addThing` stacks walls and puts items under them; `Tile::queryAdd`; Browse Field check in `Game::playerMoveItem` |
+| R-89 | `PvpService::tryCutWall` via `Item:tryCutExpertPvpWall` in `onUseMachete` (`scripts/lib/register_actions.lua`, both datapacks; wild growth 10182 added) |
 
 ## Gate audit
 
