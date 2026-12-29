@@ -14,8 +14,9 @@
 	  built-in potion (health when hurt, otherwise mana);
 	- respawns after death at a random point of the route and recovers lost levels.
 
-	Caster bots (`casters`) stand stacked on one tile in red fist mode and all cast
-	the same area spell in the same tick, to load-test simultaneous area combat.
+	Caster bots (`casters`) stand in groups, each stacked on one tile in red fist
+	mode. A group casts the same area spell in the same tick, to load-test
+	simultaneous area combat; each group has its own moment (`castAt`).
 	They hit every player in range, so real players nearby can be killed.
 
 	Characters and their accounts are created at startup when missing. Each bot
@@ -31,12 +32,17 @@ local PlayerBots = {
 
 	casters = {
 		enabled = true,
-		count = 20, -- at most #FIRST_NAMES * #CASTER_LAST_NAMES
 		vocation = 1, -- sorcerer
-		position = Position(32370, 32215, 7),
+		-- `count` is at most #FIRST_NAMES per last name; a last name belongs to one group only.
+		-- `castAt` is the group's second within each volleyInterval; keep groups at least 3 apart.
+		groups = {
+			{ position = Position(32370, 32215, 7), count = 20, lastNames = { "Emberfall", "Ashfall" }, castAt = 0 },
+			{ position = Position(32372, 32163, 7), count = 10, lastNames = { "Cinderfall" }, castAt = 14 },
+			{ position = Position(32368, 32163, 7), count = 10, lastNames = { "Flamefall" }, castAt = 28 },
+		},
 		words = "exevo gran mas flam", -- Hell's Core
-		volleyInterval = 42, -- seconds; must exceed the spell cooldown (40s) so no bot is still exhausted
-		settleDelay = 15, -- seconds the full group must be in place first; outlasts loginProtectionTime
+		volleyInterval = 42, -- seconds between a group's volleys; must exceed the spell cooldown (40s) by 2, see castVolley
+		settleDelay = 15, -- seconds a full group must be in place first; outlasts loginProtectionTime
 	},
 
 	tickInterval = 1000, -- ms; also the healing reaction time (spell and potion exhaust are 1s)
@@ -90,7 +96,6 @@ local PlayerBots = {
 -- across restarts and the first three match the original bots.
 local FIRST_NAMES = { "Aldric", "Bryn", "Cedric", "Doran", "Edric", "Falk", "Garen", "Hale", "Ivor", "Joren" }
 local LAST_NAMES = { "Vane", "Marlowe", "Holt", "Ashby", "Brandt", "Corwin", "Dunmore", "Ellery", "Fenwick", "Graves" }
-local CASTER_LAST_NAMES = { "Emberfall", "Ashfall" }
 
 -- Vocation stat gains (data/XML/vocations.xml) used when creating characters.
 local VOCATION_GAINS = {
@@ -108,18 +113,17 @@ local RESPAWN_TICKS = math.max(1, math.ceil(PlayerBots.respawnDelay / PlayerBots
 local bots = {}
 local botState = {}
 local pathBudget = 0
-local volley = { readySince = nil, lastCast = 0 }
 
 local function buildCasters()
 	local list = {}
 	local casters = PlayerBots.casters
 	if casters.enabled then
-		for _, lastName in ipairs(CASTER_LAST_NAMES) do
-			for _, firstName in ipairs(FIRST_NAMES) do
-				if #list >= casters.count then
-					return list
-				end
-				list[#list + 1] = { name = firstName .. " " .. lastName, vocation = casters.vocation, caster = true }
+		for _, group in ipairs(casters.groups) do
+			group.size = math.min(group.count, #FIRST_NAMES * #group.lastNames)
+			for index = 0, group.size - 1 do
+				local firstName = FIRST_NAMES[index % #FIRST_NAMES + 1]
+				local lastName = group.lastNames[math.floor(index / #FIRST_NAMES) + 1]
+				list[#list + 1] = { name = firstName .. " " .. lastName, vocation = casters.vocation, group = group }
 			end
 		end
 	end
@@ -388,7 +392,7 @@ local function resetPatrol(state, position)
 end
 
 local function spawn(bot, state)
-	local player = Game.createPlayerBot(bot.name, bot.caster and PlayerBots.casters.position or randomRoutePosition())
+	local player = Game.createPlayerBot(bot.name, bot.group and bot.group.position or randomRoutePosition())
 	if not player then
 		return false
 	end
@@ -401,15 +405,15 @@ local function spawn(bot, state)
 	player:addHealth(player:getMaxHealth())
 	player:addMana(player:getMaxMana())
 
-	if not bot.caster then
+	if not bot.group then
 		resetPatrol(state, player:getPosition())
 	end
 	return true
 end
 
--- Keeps a caster on the shared tile in red fist mode. Returns whether it can join the volley.
+-- Keeps a caster on its group's tile in red fist mode. Returns whether it can join the volley.
 local function holdPosition(bot, state, player)
-	local position = PlayerBots.casters.position
+	local position = bot.group.position
 	-- Logging in puts stacked characters on neighbouring tiles; teleporting ignores the tile limit.
 	if player:getPosition() ~= position and not player:teleportTo(position) then
 		return false
@@ -424,21 +428,24 @@ local function holdPosition(bot, state, player)
 	return redFist
 end
 
--- Casts with every caster in this same tick, once the whole group is in place.
-local function castVolley(ready)
+-- Casts with every caster of the group in this same tick, once the whole group is in place.
+local function castVolley(group, ready)
 	local casters = PlayerBots.casters
 	local now = os.time()
-	if #ready == 0 or #ready < math.min(casters.count, #FIRST_NAMES * #CASTER_LAST_NAMES) then
-		volley.readySince = nil
+	if #ready == 0 or #ready < group.size then
+		group.readySince = nil
 		return
 	end
 
-	volley.readySince = volley.readySince or now
-	if now - volley.readySince < casters.settleDelay or now - volley.lastCast < casters.volleyInterval then
+	group.readySince = group.readySince or now
+	-- The moment comes from the clock, not from the previous volley, so groups never drift together.
+	-- The second after it also counts, in case a late tick skipped it.
+	local onTime = (now - group.castAt) % casters.volleyInterval <= 1
+	if not onTime or now - group.readySince < casters.settleDelay or now - (group.lastCast or 0) <= 1 then
 		return
 	end
 
-	volley.lastCast = now
+	group.lastCast = now
 	local cast = 0
 	for _, player in ipairs(ready) do
 		if player:castSpell(casters.words) then
@@ -499,7 +506,7 @@ end
 local function tick()
 	pathBudget = PlayerBots.pathSearchesPerTick
 	local spawnBudget = PlayerBots.spawnsPerTick
-	local readyCasters = {}
+	local readyCasters = {} -- by group
 
 	for _, bot in ipairs(bots) do
 		local state = botState[bot.name]
@@ -511,9 +518,11 @@ local function tick()
 			elseif player then
 				state.offlineTicks = 0
 				heal(player)
-				if bot.caster then
+				if bot.group then
 					if holdPosition(bot, state, player) then
-						readyCasters[#readyCasters + 1] = player
+						local ready = readyCasters[bot.group] or {}
+						ready[#ready + 1] = player
+						readyCasters[bot.group] = ready
 					end
 				else
 					if not state.target then
@@ -536,7 +545,9 @@ local function tick()
 	end
 
 	if PlayerBots.casters.enabled then
-		castVolley(readyCasters)
+		for _, group in ipairs(PlayerBots.casters.groups) do
+			castVolley(group, readyCasters[group] or {})
+		end
 	end
 end
 
