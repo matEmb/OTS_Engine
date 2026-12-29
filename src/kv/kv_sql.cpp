@@ -24,7 +24,10 @@ std::optional<ValueWrapper> KVSQL::load(const std::string &key) {
 	if (result == nullptr) {
 		return std::nullopt;
 	}
+	return readValue(result, key);
+}
 
+std::optional<ValueWrapper> KVSQL::readValue(const DBResult_ptr &result, const std::string &key) const {
 	unsigned long size;
 	const auto data = result->getStream("value", size);
 	if (data == nullptr) {
@@ -40,6 +43,32 @@ std::optional<ValueWrapper> KVSQL::load(const std::string &key) {
 	}
 	logger.error("Failed to deserialize value for key {}", key);
 	return std::nullopt;
+}
+
+std::optional<std::vector<std::pair<std::string, ValueWrapper>>> KVSQL::loadValues(const std::string &prefix) {
+	const auto query = fmt::format("SELECT `key_name`, `timestamp`, `value` FROM `kv_store` WHERE `key_name` LIKE {}", db.escapeString(prefix + "%"));
+	bool querySucceeded = false;
+	const auto result = db.storeQuery(query, querySucceeded);
+	if (!querySucceeded) {
+		return std::nullopt;
+	}
+
+	std::vector<std::pair<std::string, ValueWrapper>> values;
+	if (!result) {
+		return values;
+	}
+	values.reserve(result->countResults());
+	do {
+		auto key = result->getString("key_name");
+		// "_" and "%" in the prefix are LIKE wildcards and may match rows outside it.
+		if (!key.starts_with(prefix)) {
+			continue;
+		}
+		if (auto value = readValue(result, key)) {
+			values.emplace_back(std::move(key), std::move(*value));
+		}
+	} while (result->next());
+	return values;
 }
 
 std::vector<std::string> KVSQL::loadPrefix(const std::string &prefix /* = ""*/) {

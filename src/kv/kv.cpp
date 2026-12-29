@@ -12,6 +12,25 @@
 #include "lib/di/container.hpp"
 #include "database/database.hpp"
 
+namespace {
+	/// The kv_store collation compares keys without case or trailing spaces; preloaded lookups must match the same rows.
+	/// Returns nullopt for non-ASCII keys, whose collation rules are left to the database.
+	std::optional<std::string> foldKey(std::string key) {
+		while (!key.empty() && key.back() == ' ') {
+			key.pop_back();
+		}
+		for (char &c : key) {
+			if (static_cast<unsigned char>(c) >= 0x80) {
+				return std::nullopt;
+			}
+			if (c >= 'A' && c <= 'Z') {
+				c = static_cast<char>(c - 'A' + 'a');
+			}
+		}
+		return key;
+	}
+}
+
 int64_t KV::lastTimestamp_ = 0;
 uint64_t KV::counter_ = 0;
 std::mutex KV::mutex_ = {};
@@ -39,6 +58,9 @@ void KVStore::set(const std::string &key, const ValueWrapper &value) {
 }
 
 void KVStore::setLocked(const std::string &key, const ValueWrapper &value) {
+	missingKeys_.erase(key);
+	++missEpoch_;
+
 	auto it = store_.find(key);
 	if (it != store_.end()) {
 		it->second.first = value;
@@ -56,6 +78,7 @@ void KVStore::setLocked(const std::string &key, const ValueWrapper &value) {
 			needsEviction = true;
 			store_.erase(*last);
 			lruQueue_.pop_back();
+			forgetPreloadedLocked();
 		}
 
 		lruQueue_.push_front(key);
@@ -70,8 +93,11 @@ void KVStore::setLocked(const std::string &key, const ValueWrapper &value) {
 std::optional<ValueWrapper> KVStore::get(const std::string &key, bool forceLoad /*= false*/) {
 	logger.trace("KVStore::get({})", key);
 
+	uint64_t epoch = 0;
+	std::optional<ValueWrapper> preloaded;
 	{
 		std::scoped_lock lock(mutex_);
+		epoch = missEpoch_;
 		if (!forceLoad) {
 			auto it = store_.find(key);
 			if (it != store_.end()) {
@@ -83,7 +109,25 @@ std::optional<ValueWrapper> KVStore::get(const std::string &key, bool forceLoad 
 				lruQueue_.splice(lruQueue_.begin(), lruQueue_, lruIt);
 				return value;
 			}
+			if (const auto* rows = findPreloadedLocked(key)) {
+				if (const auto folded = foldKey(key)) {
+					const auto row = rows->find(*folded);
+					if (row == rows->end()) {
+						return std::nullopt;
+					}
+					// Copied first: setLocked() may drop the preloaded rows.
+					preloaded = row->second.second;
+					setLocked(key, *preloaded);
+				}
+			}
+			if (!preloaded && missingKeys_.contains(key)) {
+				return std::nullopt;
+			}
 		}
+	}
+	if (preloaded) {
+		processEvictions();
+		return preloaded;
 	}
 
 	auto value = load(key);
@@ -93,6 +137,14 @@ std::optional<ValueWrapper> KVStore::get(const std::string &key, bool forceLoad 
 			setLocked(key, *value);
 		}
 		processEvictions();
+	} else {
+		std::scoped_lock lock(mutex_);
+		if (epoch == missEpoch_) {
+			if (missingKeys_.size() >= MAX_SIZE) {
+				missingKeys_.clear();
+			}
+			missingKeys_.insert(key);
+		}
 	}
 	return value;
 }
@@ -108,6 +160,15 @@ std::unordered_set<std::string> KVStore::keys(const std::string &prefix /*= ""*/
 				keys.insert(suffix);
 			}
 		}
+		if (const auto* rows = findPreloadedLocked(prefix)) {
+			for (const auto &[folded, row] : *rows) {
+				// Anything in store_ was handled above, including keys removed but not saved yet.
+				if (row.first.starts_with(prefix) && !store_.contains(row.first)) {
+					keys.insert(row.first.substr(prefix.size()));
+				}
+			}
+			return keys;
+		}
 	}
 
 	for (const auto &key : loadPrefix(prefix)) {
@@ -115,6 +176,50 @@ std::unordered_set<std::string> KVStore::keys(const std::string &prefix /*= ""*/
 	}
 
 	return keys;
+}
+
+void KVStore::preload(const std::string &scope) {
+	uint64_t epoch = 0;
+	{
+		std::scoped_lock lock(mutex_);
+		epoch = preloadEpoch_;
+	}
+
+	auto values = loadValues(scope);
+	if (!values) {
+		return;
+	}
+
+	PreloadedRows rows;
+	rows.reserve(values->size());
+	for (auto &[key, value] : *values) {
+		// Non-ASCII keys are always looked up in the database, but keys() still has to list them.
+		auto folded = foldKey(key).value_or(key);
+		rows.insert_or_assign(std::move(folded), std::make_pair(key, std::move(value)));
+	}
+
+	std::scoped_lock lock(mutex_);
+	if (epoch == preloadEpoch_) {
+		preloaded_.insert_or_assign(scope, std::move(rows));
+	}
+}
+
+const KVStore::PreloadedRows* KVStore::findPreloadedLocked(const std::string &key) const {
+	if (preloaded_.empty()) {
+		return nullptr;
+	}
+	for (auto dot = key.find('.'); dot != std::string::npos; dot = key.find('.', dot + 1)) {
+		const auto it = preloaded_.find(key.substr(0, dot + 1));
+		if (it != preloaded_.end()) {
+			return &it->second;
+		}
+	}
+	return nullptr;
+}
+
+void KVStore::forgetPreloadedLocked() {
+	preloaded_.clear();
+	++preloadEpoch_;
 }
 
 void KV::remove(const std::string &key) {
@@ -138,5 +243,10 @@ void KVStore::processEvictions() {
 
 	for (const auto &[key, value] : evictions) {
 		save(key, value);
+		// A get() between the eviction and this save may have missed the key.
+		std::scoped_lock lock(mutex_);
+		missingKeys_.erase(key);
+		++missEpoch_;
+		forgetPreloadedLocked();
 	}
 }

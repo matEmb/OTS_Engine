@@ -12,6 +12,8 @@
 #include "kv/kv.hpp"
 
 class Database;
+class DBResult;
+using DBResult_ptr = std::shared_ptr<DBResult>;
 class Logger;
 class DBInsert;
 class ValueWrapper;
@@ -24,7 +26,9 @@ public:
 
 private:
 	std::vector<std::string> loadPrefix(const std::string &prefix = "") override;
+	std::optional<std::vector<std::pair<std::string, ValueWrapper>>> loadValues(const std::string &prefix) override;
 	std::optional<ValueWrapper> load(const std::string &key) override;
+	std::optional<ValueWrapper> readValue(const DBResult_ptr &result, const std::string &key) const;
 	bool save(const std::string &key, const ValueWrapper &value) override;
 	bool prepareSave(const std::string &key, const ValueWrapper &value, DBInsert &update) const;
 

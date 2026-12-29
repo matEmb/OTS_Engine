@@ -18,7 +18,9 @@
 
 #ifndef USE_PRECOMPILED_HEADERS
 	#include <fmt/format.h>
+	#include <chrono>
 	#include <string_view>
+	#include <thread>
 #endif
 
 namespace {
@@ -30,11 +32,20 @@ namespace {
 		}
 	}
 
+	/// Set while this thread runs a Database::deferQueries() callback.
+	thread_local std::vector<std::string>* deferredQueries = nullptr;
+
+	constexpr unsigned int LOCK_WAIT_TIMEOUT_ERROR = 1205;
+	constexpr unsigned int DEADLOCK_ERROR = 1213;
+
 }
 
 Database::~Database() {
 	if (handle != nullptr) {
 		mysql_close(handle);
+	}
+	if (escapeHandle != nullptr) {
+		mysql_close(escapeHandle);
 	}
 }
 
@@ -70,6 +81,20 @@ bool Database::connect(const std::string* host, const std::string* user, const s
 	if (!mysql_real_connect(handle, host->c_str(), user->c_str(), password->c_str(), database->c_str(), port, sock->c_str(), 0)) {
 		g_logger().error("MySQL Error Message: {}", mysql_error(handle));
 		return false;
+	}
+
+	std::scoped_lock lock { escapeLock };
+	if (escapeHandle != nullptr) {
+		mysql_close(escapeHandle);
+	}
+	escapeHandle = mysql_init(nullptr);
+	if (escapeHandle != nullptr) {
+		mysql_options(escapeHandle, MYSQL_OPT_SSL_VERIFY_SERVER_CERT, &ssl_enabled);
+		if (!mysql_real_connect(escapeHandle, host->c_str(), user->c_str(), password->c_str(), database->c_str(), port, sock->c_str(), 0)) {
+			g_logger().warn("Escaping will share the main MySQL connection: {}", mysql_error(escapeHandle));
+			mysql_close(escapeHandle);
+			escapeHandle = nullptr;
+		}
 	}
 
 	DBResult_ptr result = storeQuery("SHOW VARIABLES LIKE 'max_allowed_packet'");
@@ -176,13 +201,23 @@ void Database::createDatabaseBackup(bool compress) const {
 }
 
 bool Database::beginTransaction() {
-	if (!executeQuery("BEGIN")) {
+	if (!handle) {
+		g_logger().error("Database not initialized!");
 		return false;
 	}
+
+	// Locked before BEGIN: another thread's query in between would end up inside, or end, this transaction.
 	metrics::lock_latency measureLock("database");
 	databaseLock.lock();
 	measureLock.stop();
 
+	writeDeferredLocked();
+	if (!retryQuery("BEGIN", 10)) {
+		databaseLock.unlock();
+		return false;
+	}
+
+	++openTransactions;
 	return true;
 }
 
@@ -192,6 +227,7 @@ bool Database::rollback() {
 		return false;
 	}
 
+	--openTransactions;
 	if (mysql_rollback(handle) != 0) {
 		g_logger().error("Message: {}", mysql_error(handle));
 		databaseLock.unlock();
@@ -207,6 +243,7 @@ bool Database::commit() {
 		g_logger().error("Database not initialized!");
 		return false;
 	}
+	--openTransactions;
 	if (mysql_commit(handle) != 0) {
 		g_logger().error("Message: {}", mysql_error(handle));
 		databaseLock.unlock();
@@ -215,6 +252,99 @@ bool Database::commit() {
 
 	databaseLock.unlock();
 	return true;
+}
+
+bool Database::isDeferring() {
+	return deferredQueries != nullptr;
+}
+
+bool Database::deferQueries(const std::function<bool()> &callback) {
+	std::vector<std::string> queries;
+	auto* const previous = std::exchange(deferredQueries, &queries);
+	bool success = false;
+	try {
+		success = callback();
+	} catch (...) {
+		deferredQueries = previous;
+		throw;
+	}
+	deferredQueries = previous;
+
+	if (success && !queries.empty()) {
+		std::scoped_lock lock { deferredLock };
+		deferredTransactions.emplace_back(std::move(queries));
+	}
+	return success;
+}
+
+void Database::flushDeferred() {
+	std::scoped_lock lock { databaseLock };
+	writeDeferredLocked();
+}
+
+void Database::writeDeferredLocked() {
+	if (openTransactions > 0) {
+		return;
+	}
+
+	while (true) {
+		std::vector<std::string> queries;
+		{
+			std::scoped_lock lock { deferredLock };
+			if (deferredTransactions.empty()) {
+				return;
+			}
+			queries = std::move(deferredTransactions.front());
+			deferredTransactions.pop_front();
+		}
+		writeTransactionLocked(queries);
+	}
+}
+
+void Database::writeTransactionLocked(const std::vector<std::string> &queries) {
+	if (!handle) {
+		g_logger().error("Database not initialized!");
+		return;
+	}
+
+	// Always retried as a whole: a lost connection or a deadlock discards the statements sent before it.
+	for (int attempt = 1; attempt <= 10; ++attempt) {
+		const auto error = tryTransactionLocked(queries);
+		if (error == 0) {
+			return;
+		}
+		if (!isRecoverableError(error) && error != DEADLOCK_ERROR && error != LOCK_WAIT_TIMEOUT_ERROR) {
+			break;
+		}
+		std::this_thread::sleep_for(std::chrono::seconds(1));
+	}
+	g_logger().error("A queued transaction of {} queries was not saved, starting with: {}", queries.size(), queries.front().substr(0, 256));
+}
+
+unsigned int Database::tryTransactionLocked(const std::vector<std::string> &queries) {
+	const auto run = [this](std::string_view query) {
+		if (mysql_real_query(handle, query.data(), static_cast<unsigned long>(query.size())) != 0) {
+			return mysql_errno(handle);
+		}
+		mysql_free_result(mysql_store_result(handle));
+		return 0U;
+	};
+
+	auto error = run("BEGIN");
+	for (size_t i = 0; error == 0 && i < queries.size(); ++i) {
+		error = run(queries[i]);
+		if (error != 0) {
+			g_logger().error("Query: {}", queries[i].substr(0, 256));
+		}
+	}
+	if (error == 0) {
+		error = run("COMMIT");
+	}
+	if (error != 0) {
+		g_logger().error("MySQL error [{}]: {}", error, mysql_error(handle));
+		mysql_rollback(handle);
+	}
+	return error;
 }
 
 bool Database::isRecoverableError(unsigned int error) {
@@ -245,11 +375,17 @@ bool Database::executeQuery(std::string_view query) {
 		return false;
 	}
 
+	if (deferredQueries != nullptr) {
+		deferredQueries->emplace_back(query);
+		return true;
+	}
+
 	g_logger().trace("Executing Query: {}", query);
 
 	metrics::lock_latency measureLock("database");
 	std::scoped_lock lock { databaseLock };
 	measureLock.stop();
+	writeDeferredLocked();
 
 	metrics::query_latency measure(query.substr(0, 50));
 	bool success = retryQuery(query, 10);
@@ -274,6 +410,7 @@ DBResult_ptr Database::storeQuery(std::string_view query, bool &querySucceeded) 
 	metrics::lock_latency measureLock("database");
 	std::scoped_lock lock { databaseLock };
 	measureLock.stop();
+	writeDeferredLocked();
 
 	metrics::query_latency measure(query.substr(0, 50));
 retry:
@@ -312,7 +449,14 @@ std::string Database::escapeString(const std::string &s) const {
 
 std::string Database::escapeBlob(const char* s, uint32_t length) const {
 	metrics::lock_latency measureLock("database");
-	std::scoped_lock lock { databaseLock };
+	std::unique_lock ownLock { escapeLock };
+	std::unique_lock sharedLock { databaseLock, std::defer_lock };
+	MYSQL* connection = escapeHandle;
+	if (connection == nullptr) {
+		ownLock.unlock();
+		sharedLock.lock();
+		connection = handle;
+	}
 	measureLock.stop();
 
 	size_t maxLength = (length * 2) + 1;
@@ -323,7 +467,7 @@ std::string Database::escapeBlob(const char* s, uint32_t length) const {
 
 	if (length != 0) {
 		std::string output(maxLength, '\0');
-		size_t escapedLength = mysql_real_escape_string(handle, &output[0], s, length);
+		size_t escapedLength = mysql_real_escape_string(connection, &output[0], s, length);
 		output.resize(escapedLength);
 		escaped.append(output);
 	}

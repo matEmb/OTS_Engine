@@ -13,8 +13,11 @@
 
 #ifndef USE_PRECOMPILED_HEADERS
 	#include <mysql/mysql.h>
+	#include <deque>
+	#include <functional>
 	#include <mutex>
 	#include <utility>
+	#include <vector>
 #endif
 
 class DBResult;
@@ -60,6 +63,20 @@ public:
 	DBResult_ptr storeQuery(std::string_view query);
 	DBResult_ptr storeQuery(std::string_view query, bool &querySucceeded);
 
+	/**
+	 * @brief Collects the queries a callback executes and queues them as one transaction, without waiting for the database.
+	 *
+	 * Inside the callback executeQuery() only records on the calling thread and reports success, so the callback must not
+	 * depend on results of its own writes. Nothing is queued when it returns false or throws.
+	 *
+	 * Order is strict: every later query or transaction, from any thread, first writes whatever is still queued. Callers
+	 * must get the queue written soon by running flushDeferred() on a worker.
+	 */
+	bool deferQueries(const std::function<bool()> &callback);
+	void flushDeferred();
+	/// Whether this thread is inside a deferQueries() callback.
+	static bool isDeferring();
+
 	std::string escapeString(const std::string &s) const;
 
 	std::string escapeBlob(const char* s, uint32_t length) const;
@@ -83,8 +100,23 @@ private:
 
 	static bool isRecoverableError(unsigned int error);
 
+	/// Writes all queued transactions. Requires databaseLock; does nothing inside an open transaction.
+	void writeDeferredLocked();
+	void writeTransactionLocked(const std::vector<std::string> &queries);
+	/// Returns 0, or the MySQL error that made the transaction fail and roll back.
+	unsigned int tryTransactionLocked(const std::vector<std::string> &queries);
+
 	MYSQL* handle = nullptr;
 	mutable std::recursive_mutex databaseLock;
+	/// Open transactions on `handle`; guarded by databaseLock.
+	uint32_t openTransactions = 0;
+
+	/// Connection used only for its escaping rules, so escaping never waits for a running query.
+	MYSQL* escapeHandle = nullptr;
+	mutable std::mutex escapeLock;
+
+	std::mutex deferredLock;
+	std::deque<std::vector<std::string>> deferredTransactions;
 	uint64_t maxPacketSize = 1048576;
 
 	friend class DBTransaction;

@@ -21,6 +21,190 @@ private:
 	InjectionFixture fixture_ {};
 };
 
+namespace {
+	/// Store backed by a plain map that counts how often the backing storage is read.
+	class CountingKV final : public KVStore {
+	public:
+		using KVStore::KVStore;
+
+		std::unordered_map<std::string, ValueWrapper> backing;
+		std::function<void()> duringLoad;
+		std::function<void()> duringSave;
+		int loads = 0;
+		int prefixLoads = 0;
+		bool failValues = false;
+
+	private:
+		std::optional<std::vector<std::pair<std::string, ValueWrapper>>> loadValues(const std::string &prefix) override {
+			std::vector<std::pair<std::string, ValueWrapper>> values;
+			for (const auto &[key, value] : backing) {
+				if (key.starts_with(prefix)) {
+					values.emplace_back(key, value);
+				}
+			}
+			if (duringLoad) {
+				std::exchange(duringLoad, nullptr)();
+			}
+			return failValues ? std::nullopt : std::optional(values);
+		}
+
+		std::optional<ValueWrapper> load(const std::string &key) override {
+			++loads;
+			const auto it = backing.find(key);
+			const auto result = it != backing.end() ? std::optional(it->second) : std::nullopt;
+			if (duringLoad) {
+				std::exchange(duringLoad, nullptr)();
+			}
+			return result;
+		}
+
+		bool save(const std::string &key, const ValueWrapper &value) override {
+			if (duringSave) {
+				std::exchange(duringSave, nullptr)();
+			}
+			if (value.isDeleted()) {
+				backing.erase(key);
+			} else {
+				backing.insert_or_assign(key, value);
+			}
+			return true;
+		}
+
+		std::vector<std::string> loadPrefix(const std::string &) override {
+			++prefixLoads;
+			return {};
+		}
+	};
+}
+
+TEST_F(KVTest, PreloadedScopeNeedsNoFurtherReads) {
+	auto [logger] = fixture().get<Logger>();
+	CountingKV kv(logger);
+	kv.backing = { { "player.7.a", ValueWrapper(1) }, { "player.7.gems.b", ValueWrapper(2) }, { "player.77.a", ValueWrapper(3) } };
+	kv.preload("player.7.");
+
+	const auto player = kv.scoped("player")->scoped("7");
+	ASSERT_TRUE(player->get("a").has_value());
+	EXPECT_EQ(1, player->get("a")->get<int>());
+	EXPECT_EQ(2, player->scoped("gems")->get("b")->get<int>());
+	EXPECT_EQ(2, player->get("Gems.B")->get<int>()) << "the database compares keys without case";
+	EXPECT_FALSE(player->get("unset").has_value());
+	EXPECT_EQ((std::unordered_set<std::string> { "b" }), player->scoped("gems")->keys());
+	EXPECT_EQ(0, kv.loads);
+	EXPECT_EQ(0, kv.prefixLoads);
+
+	EXPECT_EQ(3, kv.get("player.77.a")->get<int>()) << "other players are not part of the scope";
+	EXPECT_EQ(1, kv.loads);
+}
+
+TEST_F(KVTest, PreloadNeverReplacesUnsavedChanges) {
+	auto [logger] = fixture().get<Logger>();
+	CountingKV kv(logger);
+	kv.backing = { { "player.7.changed", ValueWrapper(1) }, { "player.7.removed", ValueWrapper(1) } };
+	kv.set("player.7.changed", 2);
+	kv.remove("player.7.removed");
+	kv.preload("player.7.");
+	kv.set("player.7.added", 3);
+
+	EXPECT_EQ(2, kv.get("player.7.changed")->get<int>());
+	EXPECT_FALSE(kv.get("player.7.removed").has_value());
+	EXPECT_EQ(3, kv.get("player.7.added")->get<int>());
+	EXPECT_EQ((std::unordered_set<std::string> { "changed", "added" }), kv.keys("player.7."));
+}
+
+TEST_F(KVTest, PreloadIsForgottenOnFlush) {
+	auto [logger] = fixture().get<Logger>();
+	CountingKV kv(logger);
+	kv.backing = { { "player.7.a", ValueWrapper(1) } };
+	kv.preload("player.7.");
+	kv.set("player.7.a", 2);
+	kv.set("player.7.b", 3);
+	kv.flush();
+	EXPECT_EQ(2, kv.get("player.7.a")->get<int>());
+	ASSERT_TRUE(kv.get("player.7.b").has_value());
+
+	// A flush while the rows are being read makes them outdated.
+	kv.duringLoad = [&kv] {
+		kv.set("player.7.a", 5);
+		kv.flush();
+	};
+	kv.preload("player.7.");
+	EXPECT_EQ(5, kv.get("player.7.a")->get<int>());
+}
+
+TEST_F(KVTest, PreloadingAgainFindsNewRows) {
+	auto [logger] = fixture().get<Logger>();
+	CountingKV kv(logger);
+	kv.preload("player.7.");
+	EXPECT_FALSE(kv.get("player.7.a").has_value());
+	kv.backing.insert_or_assign("player.7.a", ValueWrapper(4));
+	kv.preload("player.7.");
+	ASSERT_TRUE(kv.get("player.7.a").has_value());
+	EXPECT_EQ(4, kv.get("player.7.a")->get<int>());
+}
+
+TEST_F(KVTest, FailedPreloadFallsBackToSingleReads) {
+	auto [logger] = fixture().get<Logger>();
+	CountingKV kv(logger);
+	kv.backing = { { "player.7.a", ValueWrapper(1) } };
+	kv.failValues = true;
+	kv.preload("player.7.");
+	ASSERT_TRUE(kv.get("player.7.a").has_value());
+	EXPECT_EQ(1, kv.loads);
+}
+
+TEST_F(KVTest, MissingKeyIsLoadedOnlyOnce) {
+	auto [logger] = fixture().get<Logger>();
+	CountingKV kv(logger);
+	EXPECT_FALSE(kv.get("missing").has_value());
+	EXPECT_FALSE(kv.get("missing").has_value());
+	EXPECT_EQ(1, kv.loads);
+	EXPECT_FALSE(kv.keys().contains("missing"));
+
+	kv.flush();
+	EXPECT_TRUE(kv.backing.empty()) << "misses must never be persisted";
+}
+
+TEST_F(KVTest, SettingAMissingKeyMakesItVisible) {
+	auto [logger] = fixture().get<Logger>();
+	CountingKV kv(logger);
+	EXPECT_FALSE(kv.get("key").has_value());
+	kv.set("key", 7);
+	ASSERT_TRUE(kv.get("key").has_value());
+	EXPECT_EQ(7, kv.get("key")->get<int>());
+}
+
+TEST_F(KVTest, ForceLoadBypassesAKnownMiss) {
+	auto [logger] = fixture().get<Logger>();
+	CountingKV kv(logger);
+	EXPECT_FALSE(kv.get("key").has_value());
+	kv.backing.insert_or_assign("key", ValueWrapper(5));
+	ASSERT_TRUE(kv.get("key", true).has_value());
+	EXPECT_TRUE(kv.get("key").has_value());
+}
+
+TEST_F(KVTest, KeySetWhileLoadingIsNotCachedAsMissing) {
+	auto [logger] = fixture().get<Logger>();
+	CountingKV kv(logger);
+	kv.duringLoad = [&kv] {
+		kv.set("key", 9);
+		kv.flush();
+	};
+	EXPECT_FALSE(kv.get("key").has_value());
+	ASSERT_TRUE(kv.get("key").has_value());
+	EXPECT_EQ(9, kv.get("key")->get<int>());
+}
+
+TEST_F(KVTest, MissDuringFlushIsForgottenOnceSaved) {
+	auto [logger] = fixture().get<Logger>();
+	CountingKV kv(logger);
+	kv.set("key", 3);
+	kv.duringSave = [&kv] { EXPECT_FALSE(kv.get("key").has_value()); };
+	kv.flush();
+	ASSERT_TRUE(kv.get("key").has_value());
+	EXPECT_EQ(3, kv.get("key")->get<int>());
+}
+
 TEST_F(KVTest, SetAndGetIntegerValue) {
 	auto [kv] = fixture().get<KVStore>();
 	kv.set("keyInt", 42);

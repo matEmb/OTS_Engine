@@ -86,6 +86,11 @@ public:
 
 	std::optional<ValueWrapper> get(const std::string &key, bool forceLoad = false) override;
 
+	/// Reads every stored key under a scope (which must end with a dot, e.g. "player.7.") with one query,
+	/// so later get() and keys() calls inside that scope need no further reads. Calling it again rereads the scope.
+	/// Values already in use, saved or not, always win over the preloaded ones.
+	void preload(const std::string &scope);
+
 	void flush() override {
 		std::vector<std::pair<std::string, ValueWrapper>> snapshot;
 		{
@@ -97,10 +102,16 @@ public:
 			snapshot.insert(snapshot.end(), pendingEvictions_.begin(), pendingEvictions_.end());
 			store_.clear();
 			pendingEvictions_.clear();
+			forgetPreloadedLocked();
 		}
 		for (const auto &[k, v] : snapshot) {
 			save(k, v);
 		}
+		// A get() during the saves above may have missed a key that is stored now.
+		std::scoped_lock lock(mutex_);
+		missingKeys_.clear();
+		++missEpoch_;
+		forgetPreloadedLocked();
 	}
 
 	std::shared_ptr<KV> scoped(const std::string &scope) final;
@@ -122,9 +133,18 @@ protected:
 	virtual std::optional<ValueWrapper> load(const std::string &key) = 0;
 	virtual bool save(const std::string &key, const ValueWrapper &value) = 0;
 	virtual std::vector<std::string> loadPrefix(const std::string &prefix = "") = 0;
+	/// Every stored key and value under a prefix, or nullopt when they could not be read.
+	virtual std::optional<std::vector<std::pair<std::string, ValueWrapper>>> loadValues(const std::string & /*prefix*/) {
+		return std::nullopt;
+	}
 
 private:
+	/// Stored key and value of a preloaded row, indexed by foldKey().
+	using PreloadedRows = phmap::flat_hash_map<std::string, std::pair<std::string, ValueWrapper>>;
+
 	void setLocked(const std::string &key, const ValueWrapper &value);
+	const PreloadedRows* findPreloadedLocked(const std::string &key) const;
+	void forgetPreloadedLocked();
 	void processEvictions();
 
 	phmap::parallel_flat_hash_map<std::string, std::pair<ValueWrapper, std::list<std::string>::iterator>> store_;
@@ -132,6 +152,16 @@ private:
 	std::mutex mutex_;
 	// Evicted entries pending persistence; accessed under mutex_
 	std::vector<std::pair<std::string, ValueWrapper>> pendingEvictions_;
+	// Keys known to be absent from the backing store, so repeated reads of an unset key skip load().
+	// Never persisted; accessed under mutex_.
+	phmap::flat_hash_set<std::string> missingKeys_;
+	// Advances whenever a key may have started to exist; a load() begun in an older epoch is not cached as a miss.
+	uint64_t missEpoch_ = 0;
+	// Complete scopes read by preload(). Kept apart from store_, which is written back whole on every save.
+	// Only valid while changed keys stay in store_, so it is dropped whenever store_ gives up an entry.
+	phmap::flat_hash_map<std::string, PreloadedRows> preloaded_;
+	// Advances whenever preloaded_ is dropped; a preload() begun in an older epoch is discarded.
+	uint64_t preloadEpoch_ = 0;
 };
 
 class ScopedKV final : public KV {
