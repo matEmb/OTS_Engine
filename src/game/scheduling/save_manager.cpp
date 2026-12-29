@@ -10,7 +10,7 @@
 #include "game/scheduling/save_manager.hpp"
 
 #include "config/configmanager.hpp"
-#include "database/database.hpp"
+#include "database/databasetasks.hpp"
 #include "creatures/players/grouping/guild.hpp"
 #include "game/game.hpp"
 #include "io/ioguild.hpp"
@@ -195,9 +195,7 @@ bool SaveManager::saveRemovedPlayer(const std::shared_ptr<Player> &player) {
 		}
 	}
 
-	threadPool.detach_task([] {
-		Database::getInstance().flushDeferred();
-	});
+	g_databaseTasks().flushDeferred();
 	return true;
 }
 

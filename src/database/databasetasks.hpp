@@ -24,8 +24,19 @@ public:
 
 	void execute(const std::string &query, const std::function<void(DBResult_ptr, bool)> &callback = nullptr);
 	void store(const std::string &query, const std::function<void(DBResult_ptr, bool)> &callback = nullptr);
+	/// Writes the transactions queued by Database::deferQueries().
+	void flushDeferred();
 
 private:
+	/// Tasks run one at a time, in order, on a single worker. They all share one connection, so more
+	/// workers would only block on its lock and leave none for the game's parallel work.
+	void enqueue(std::function<void()> task);
+	void runTasks();
+
+	std::mutex tasksLock;
+	std::deque<std::function<void()>> tasks;
+	bool running = false;
+
 	Database &db;
 	ThreadPool &threadPool;
 };
